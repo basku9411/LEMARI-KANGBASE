@@ -18,6 +18,68 @@ const categories = [
  {id:'identity',name:'KTP & Dokumen Penting',icon:CreditCard,color:'amber'}, {id:'link',name:'Koleksi Tautan',icon:LinkIcon,color:'green'}, {id:'note',name:'Catatan Pribadi',icon:StickyNote,color:'orange'}
 ];
 const classify = f => f.type.startsWith('image/')?'photo':f.type.startsWith('video/')?'video':'document';
+const NAV_STORAGE_KEY='aman-aja-nav-state';
+const VIEW_MODE_STORAGE_KEY='aman-aja-view-mode';
+const DEFAULT_NAV={category:'all',currentFolder:null,activeView:'vault'};
+const VALID_CATEGORY_IDS=new Set(categories.map(c=>c.id));
+function normalizeNavState(raw){
+ const activeView=raw?.activeView==='members'?'members':'vault';
+ const category=activeView==='members'?'all':(VALID_CATEGORY_IDS.has(raw?.category)?raw.category:'all');
+ const currentFolder=activeView==='members'?null:(typeof raw?.currentFolder==='string'&&raw.currentFolder.trim()?raw.currentFolder:null);
+ return {category,currentFolder,activeView};
+}
+function getNavHash(target){
+ if(target.activeView==='members')return '#aman-anggota';
+ if(target.currentFolder)return '#aman-folder-'+encodeURIComponent(target.currentFolder);
+ if(target.category&&target.category!=='all')return '#aman-cat-'+encodeURIComponent(target.category);
+ return '#aman-semua-file';
+}
+function parseNavFromHash(hash,fallbackCategory='all'){
+ const h=String(hash||'');
+ if(h==='#aman-anggota')return normalizeNavState({activeView:'members'});
+ if(h.startsWith('#aman-folder-')){
+  try{return normalizeNavState({activeView:'vault',category:fallbackCategory,currentFolder:decodeURIComponent(h.slice('#aman-folder-'.length))});}catch{return null;}
+ }
+ if(h.startsWith('#aman-cat-')){
+  try{return normalizeNavState({activeView:'vault',category:decodeURIComponent(h.slice('#aman-cat-'.length)),currentFolder:null});}catch{return null;}
+ }
+ if(h==='#aman-semua-file')return {...DEFAULT_NAV};
+ return null;
+}
+function readSavedViewMode(){
+ try{return localStorage.getItem(VIEW_MODE_STORAGE_KEY)==='list'?'list':'grid';}catch{return 'grid';}
+}
+function persistNav(current,stack){
+ try{
+  const safeCurrent=normalizeNavState(current);
+  const safeStack=(Array.isArray(stack)&&stack.length?stack:[safeCurrent]).slice(-40).map(normalizeNavState);
+  localStorage.setItem(NAV_STORAGE_KEY,JSON.stringify({current:safeCurrent,stack:safeStack}));
+ }catch{}
+}
+function clearSavedNav(){
+ try{localStorage.removeItem(NAV_STORAGE_KEY);}catch{}
+}
+function readInitialNav(){
+ let stored=null;
+ try{
+  const raw=localStorage.getItem(NAV_STORAGE_KEY);
+  if(raw)stored=JSON.parse(raw);
+ }catch{stored=null;}
+ const storedCurrent=stored?.current?normalizeNavState(stored.current):null;
+ const storedStack=Array.isArray(stored?.stack)&&stored.stack.length?stored.stack.slice(-40).map(normalizeNavState):null;
+ let historyNav=null;
+ try{
+  if(window.history.state?.amanAjaNav)historyNav=normalizeNavState(window.history.state.amanAjaNav);
+ }catch{}
+ const hashNav=parseNavFromHash(window.location.hash,storedCurrent?.category||'all');
+ const current=historyNav||hashNav||storedCurrent||{...DEFAULT_NAV};
+ const stack=storedStack?[...storedStack]:[current];
+ const last=stack[stack.length-1];
+ if(!last||last.category!==current.category||last.currentFolder!==current.currentFolder||last.activeView!==current.activeView){
+  stack.push(current);
+ }
+ return {current,stack:stack.slice(-40)};
+}
 function formatActivityDate(value){try{const date=value?.toDate?value.toDate():value instanceof Date?value:null;return date?new Intl.DateTimeFormat('id-ID',{dateStyle:'medium',timeStyle:'short'}).format(date):'Memproses...'}catch{return 'Waktu tidak tersedia'}}
 function formatFileSize(bytes){if(bytes===undefined||bytes===null||Number.isNaN(bytes))return '';if(bytes<1024)return `${bytes} B`;if(bytes<1024*1024)return `${(bytes/1024).toFixed(0)} KB`;return `${(bytes/1024/1024).toFixed(2)} MB`;}
 async function api(path, options={}) { const current=auth.currentUser; if(!current) throw new Error('Sesi masuk berakhir. Silakan masuk kembali.'); const token=await current.getIdToken(); let response; try { response=await fetch(path,{credentials:'include',...options,headers:{'Content-Type':'application/json',Authorization:`Bearer ${token}`,...options.headers}}); } catch { throw new Error('Tidak dapat menghubungi server. Periksa koneksi internet dan deployment.'); } const raw=await response.text(); let data={}; try { data=raw?JSON.parse(raw):{}; } catch { data={}; } if(!response.ok){const err=new Error(data.error||`Server gagal (HTTP ${response.status}).`);if(data.code)err.code=data.code;throw err;} if(!data||typeof data!=='object') throw new Error('Respons server tidak valid.'); return data; }
@@ -126,8 +188,10 @@ function PrivateThumbnail({item}){
  return src?<img className="private-thumbnail" src={src} alt={item.name} loading="lazy"/>:<div className="file-type file-type-3d"><Icon3D name={getItemIconName(item)} size={68}/></div>;
 }
 function App(){
- const [user,setUser]=useState(null),[profile,setProfile]=useState(null),[profileLoaded,setProfileLoaded]=useState(false),[authMode,setAuthMode]=useState('login'),[fullName,setFullName]=useState(''),[email,setEmail]=useState(''),[password,setPassword]=useState(''),[showPass,setShowPass]=useState(false),[error,setError]=useState(''),[busy,setBusy]=useState(false);
- const [items,setItems]=useState([]),[folders,setFolders]=useState([]),[memberUsers,setMemberUsers]=useState([]),[activityLogs,setActivityLogs]=useState([]),[presenceByUid,setPresenceByUid]=useState({}),[category,setCategory]=useState('all'),[activeView,setActiveView]=useState('vault'),[search,setSearch]=useState(''),[mobileMenu,setMobileMenu]=useState(false),[modal,setModal]=useState(''),[folderName,setFolderName]=useState(''),[currentFolder,setCurrentFolder]=useState(null),[viewMode,setViewMode]=useState('grid'),[linkTitle,setLinkTitle]=useState(''),[linkUrl,setLinkUrl]=useState(''),[noteTitle,setNoteTitle]=useState(''),[noteBody,setNoteBody]=useState(''),[actionItem,setActionItem]=useState(null),[globalSearchOpen,setGlobalSearchOpen]=useState(false),[globalSearchQuery,setGlobalSearchQuery]=useState(''),[uploadQueue,setUploadQueue]=useState([]);
+ const initialNavRef=useRef(null);
+ if(!initialNavRef.current)initialNavRef.current=readInitialNav();
+ const [user,setUser]=useState(null),[authReady,setAuthReady]=useState(!auth),[profile,setProfile]=useState(null),[profileLoaded,setProfileLoaded]=useState(false),[authMode,setAuthMode]=useState('login'),[fullName,setFullName]=useState(''),[email,setEmail]=useState(''),[password,setPassword]=useState(''),[showPass,setShowPass]=useState(false),[error,setError]=useState(''),[busy,setBusy]=useState(false);
+ const [items,setItems]=useState([]),[folders,setFolders]=useState([]),[foldersLoaded,setFoldersLoaded]=useState(false),[memberUsers,setMemberUsers]=useState([]),[activityLogs,setActivityLogs]=useState([]),[presenceByUid,setPresenceByUid]=useState({}),[category,setCategory]=useState(initialNavRef.current.current.category),[activeView,setActiveView]=useState(initialNavRef.current.current.activeView),[search,setSearch]=useState(''),[mobileMenu,setMobileMenu]=useState(false),[modal,setModal]=useState(''),[folderName,setFolderName]=useState(''),[currentFolder,setCurrentFolder]=useState(initialNavRef.current.current.currentFolder),[viewMode,setViewMode]=useState(readSavedViewMode),[linkTitle,setLinkTitle]=useState(''),[linkUrl,setLinkUrl]=useState(''),[noteTitle,setNoteTitle]=useState(''),[noteBody,setNoteBody]=useState(''),[actionItem,setActionItem]=useState(null),[globalSearchOpen,setGlobalSearchOpen]=useState(false),[globalSearchQuery,setGlobalSearchQuery]=useState(''),[uploadQueue,setUploadQueue]=useState([]);
  const [driveStatus,setDriveStatus]=useState({loading:true,configured:false,missingConfig:[],connected:false,reconnectRequired:false,reconnectReason:'',googleEmail:'',rootFolderId:'',redirectUri:''});
  const [driveBusy,setDriveBusy]=useState(false),[keepCloudinaryBackup,setKeepCloudinaryBackup]=useState(true),[migrationRunning,setMigrationRunning]=useState(false),[migrationInfo,setMigrationInfo]=useState(null);
  const [uploadModalOpen,setUploadModalOpen]=useState(false),[stagedFiles,setStagedFiles]=useState([]),[isDraggingUpload,setIsDraggingUpload]=useState(false);
@@ -137,22 +201,101 @@ function App(){
  const migrationCancelRef=useRef(false);
  const [theme,setTheme]=useState(()=>{try{return localStorage.getItem('aman-aja-theme')==='dark'?'dark':'light'}catch{return 'light'}});
  useEffect(()=>{const root=document.documentElement;root.setAttribute('data-aman-theme',theme);try{localStorage.setItem('aman-aja-theme',theme)}catch{};const styleId='aman-aja-theme-styles';let style=document.getElementById(styleId);if(!style){style=document.createElement('style');style.id=styleId;style.textContent=`html[data-aman-theme=dark],html[data-aman-theme=dark] body{background:#111827!important;color:#e7eaf2!important}html[data-aman-theme=dark] .auth-wrap{background:linear-gradient(135deg,#111827,#1b2340)!important}html[data-aman-theme=dark] .auth-card,html[data-aman-theme=dark] .sidebar,html[data-aman-theme=dark] .topbar,html[data-aman-theme=dark] .category-card,html[data-aman-theme=dark] .searchbar,html[data-aman-theme=dark] .empty,html[data-aman-theme=dark] .file-list,html[data-aman-theme=dark] .folder-tile,html[data-aman-theme=dark] .file-tile,html[data-aman-theme=dark] .modal,html[data-aman-theme=dark] .action-sheet,html[data-aman-theme=dark] .upload-progress-panel,html[data-aman-theme=dark] .drive-panel{background:#1c2638!important;color:#e7eaf2!important;border-color:#344158!important}html[data-aman-theme=dark] .side-user,html[data-aman-theme=dark] .field,html[data-aman-theme=dark] .searchbar kbd,html[data-aman-theme=dark] .file-row,html[data-aman-theme=dark] .folder-delete,html[data-aman-theme=dark] .action-sheet button,html[data-aman-theme=dark] .modal-x,html[data-aman-theme=dark] .upload-progress-item,html[data-aman-theme=dark] .upload-progress-close,html[data-aman-theme=dark] .drive-stat,html[data-aman-theme=dark] .upload-stage-item,html[data-aman-theme=dark] .upload-picker-zone,html[data-aman-theme=dark] .upload-target-badge{background:#263349!important;color:#e7eaf2!important;border-color:#3a4961!important}html[data-aman-theme=dark] .upload-stage-item.is-checked{background:#2f2b5e!important;border-color:#6d5cf0!important}html[data-aman-theme=dark] .upload-picker-zone.is-dragging{background:#302b61!important;border-color:#8b7cff!important}html[data-aman-theme=dark] .upload-stage-info b,html[data-aman-theme=dark] .upload-stage-bar b{color:#f1f4fa!important}html[data-aman-theme=dark] .upload-stage-info small,html[data-aman-theme=dark] .upload-drop-hint{color:#aeb9cc!important}html[data-aman-theme=dark] .upload-stage-check{color:#818cf8!important}html[data-aman-theme=dark] .upload-stage-remove{background:#1c2638!important;color:#c3cada!important}html[data-aman-theme=dark] .upload-progress-track{background:#172235!important}html[data-aman-theme=dark] .upload-progress-meta small,html[data-aman-theme=dark] .upload-progress-head p,html[data-aman-theme=dark] .drive-panel p,html[data-aman-theme=dark] .drive-stat small{color:#aeb9cc!important}html[data-aman-theme=dark] .upload-progress-meta b,html[data-aman-theme=dark] .upload-progress-head b,html[data-aman-theme=dark] .drive-panel h3,html[data-aman-theme=dark] .drive-stat b{color:#f1f4fa!important}html[data-aman-theme=dark] .cat-icon-3d,html[data-aman-theme=dark] .file-type-3d,html[data-aman-theme=dark] .global-search-icon-3d{background:transparent!important;box-shadow:none!important}html[data-aman-theme=dark] .icon-3d{filter:drop-shadow(0 10px 16px rgba(0,0,0,.48))!important}html[data-aman-theme=dark] .topbar{border-color:#344158!important}html[data-aman-theme=dark] .nav-item{color:#b6c0d2!important}html[data-aman-theme=dark] .nav-item.active,html[data-aman-theme=dark] .secondary-btn{background:#39316f!important;color:#d8d2ff!important}html[data-aman-theme=dark] .nav-label,html[data-aman-theme=dark] .side-user small,html[data-aman-theme=dark] .topbar small,html[data-aman-theme=dark] .section-head p,html[data-aman-theme=dark] .category-card p,html[data-aman-theme=dark] .file-info small,html[data-aman-theme=dark] .folder-open small,html[data-aman-theme=dark] .empty{color:#aeb9cc!important}html[data-aman-theme=dark] .empty b,html[data-aman-theme=dark] .section-head h3,html[data-aman-theme=dark] .category-card h4,html[data-aman-theme=dark] .file-info b,html[data-aman-theme=dark] .folder-open b,html[data-aman-theme=dark] .modal h3,html[data-aman-theme=dark] .action-sheet-title{color:#f1f4fa!important}html[data-aman-theme=dark] input,html[data-aman-theme=dark] textarea{color:#f1f4fa!important}html[data-aman-theme=dark] .category-breadcrumb{border-color:#344158!important;color:#b6c0d2!important}html[data-aman-theme=dark] .profile-view-toggle,html[data-aman-theme=dark] .view-toggle{background:#263349!important;border-color:#3a4961!important}html[data-aman-theme=dark] .view-toggle button.selected{background:#3a4660!important;color:#fff!important}html[data-aman-theme=dark] .back-folder{background:#39316f!important;color:#e0dcff!important}html[data-aman-theme=dark] .modal input,html[data-aman-theme=dark] .modal textarea{background:#172235!important;border-color:#3a4961!important}html[data-aman-theme=dark] .payment-box{background:#263349!important;border-color:#3a4961!important}html[data-aman-theme=dark] .payment-box p{color:#c4ccda!important}html[data-aman-theme=dark] .theme-toggle{background:#344158!important;color:#f6d879!important;border-color:#4a5a75!important}html[data-aman-theme=dark] .global-search-panel{background:#1c2638!important;color:#e7eaf2!important;border-color:#344158!important}html[data-aman-theme=dark] .global-search-input-wrap{border-color:#344158!important;color:#aeb9cc!important}html[data-aman-theme=dark] .global-search-input-wrap input{color:#f1f4fa!important}html[data-aman-theme=dark] .global-search-input-wrap button,html[data-aman-theme=dark] .global-search-result:hover{background:#263349!important;color:#e7eaf2!important}html[data-aman-theme=dark] .global-search-result-text b{color:#f1f4fa!important}html[data-aman-theme=dark] .global-search-result-text small,html[data-aman-theme=dark] .global-search-hint,html[data-aman-theme=dark] .global-search-empty{color:#aeb9cc!important}html[data-aman-theme=dark] .global-search-result-icon{background:#263a58!important;color:#a9c9ff!important}html[data-aman-theme=dark] .global-search-result-icon.is-folder{background:#493c26!important;color:#f2c96f!important}html[data-aman-theme=dark] .global-search-toggle{background:#263349!important;color:#e7eaf2!important;border-color:#3a4961!important}html[data-aman-theme=dark] .menu-btn{background:#39316f!important;color:#e0dcff!important}html[data-aman-theme=dark] .file-row{border-color:#344158!important}html[data-aman-theme=dark] .action-sheet .cancel-action{background:transparent!important;color:#c3cada!important}.theme-toggle{display:inline-flex;align-items:center;justify-content:center;gap:7px;margin-left:auto;padding:9px 12px;border:1px solid #e5e7ef;border-radius:11px;background:#f7f8fc;color:#535d72;font-size:11px;font-weight:700;white-space:nowrap}.theme-toggle svg{width:17px;height:17px}.topbar .top-avatar{margin-left:0}`;document.head.appendChild(style)}return()=>{root.removeAttribute('data-aman-theme')}},[theme]);
- function toggleTheme(){setTheme(current=>current==='dark'?'light':'dark')} const longPressTimer=useRef(null); const longPressTriggered=useRef(false); const navStack=useRef([{category:'all',currentFolder:null,activeView:'vault'}]); const navReady=useRef(false);
- function navigateApp(next){const current=navStack.current[navStack.current.length-1]||{category, currentFolder, activeView};const target={...current,...next};navStack.current.push(target);window.history.pushState({amanAja:true},'','#aman-'+(target.activeView==='members'?'anggota':target.currentFolder||target.category));setCategory(target.category);setCurrentFolder(target.currentFolder);setActiveView(target.activeView);setSearch('');setMobileMenu(false);}
- function goBackInApp(){if(navStack.current.length>1){window.history.back();return;}setCategory('all');setCurrentFolder(null);setActiveView('vault');setSearch('');}
+ function toggleTheme(){setTheme(current=>current==='dark'?'light':'dark')} const longPressTimer=useRef(null); const longPressTriggered=useRef(false); const navStack=useRef(initialNavRef.current.stack); const navReady=useRef(false);
+ useEffect(()=>{try{localStorage.setItem(VIEW_MODE_STORAGE_KEY,viewMode)}catch{}},[viewMode]);
+ function applyNavTarget(target,{replace=false}={}){
+  const normalized=normalizeNavState(target);
+  if(replace){
+   navStack.current=[normalized];
+   window.history.replaceState({amanAja:true,amanAjaNav:normalized},'',getNavHash(normalized));
+  }else{
+   const last=navStack.current[navStack.current.length-1];
+   const same=last&&last.category===normalized.category&&last.currentFolder===normalized.currentFolder&&last.activeView===normalized.activeView;
+   if(!same){
+    navStack.current.push(normalized);
+    if(navStack.current.length>40)navStack.current=navStack.current.slice(-40);
+    window.history.pushState({amanAja:true,amanAjaNav:normalized},'',getNavHash(normalized));
+   }else{
+    window.history.replaceState({amanAja:true,amanAjaNav:normalized},'',getNavHash(normalized));
+   }
+  }
+  persistNav(normalized,navStack.current);
+  setCategory(normalized.category);
+  setCurrentFolder(normalized.currentFolder);
+  setActiveView(normalized.activeView);
+  setSearch('');
+  setMobileMenu(false);
+ }
+ function navigateApp(next){const current=navStack.current[navStack.current.length-1]||{category,currentFolder,activeView};applyNavTarget({...current,...next});}
+ function goBackInApp(){if(navStack.current.length>1){window.history.back();return;}applyNavTarget(DEFAULT_NAV,{replace:true});}
  const isAdmin=!!user && (user.uid===OWNER_UID || (!!ADMIN_UID && user.uid===ADMIN_UID));
- useEffect(()=>{if(!auth)return;return onAuthStateChanged(auth,nextUser=>{setUser(nextUser);if(nextUser&&db){let sessionId='',newSession=false;try{const key=`aman-aja-session-${nextUser.uid}`;sessionId=sessionStorage.getItem(key)||'';if(!sessionId){newSession=true;sessionId=`${Date.now()}-${Math.random().toString(36).slice(2,9)}`;sessionStorage.setItem(key,sessionId);}}catch{newSession=true;sessionId=`${Date.now()}`;}if(newSession)addDoc(collection(db,'activityLogs'),{uid:nextUser.uid,email:nextUser.email||'',event:'login',sessionId,createdAt:serverTimestamp()}).catch(()=>{});}})},[]);
- useEffect(()=>{if(!user){navStack.current=[{category:'all',currentFolder:null,activeView:'vault'}];navReady.current=false;return;}if(!navReady.current){navStack.current=[{category:'all',currentFolder:null,activeView:'vault'}];window.history.replaceState({amanAja:true},'','#aman-semua-file');navReady.current=true;}const onPop=()=>{if(navStack.current.length>1){navStack.current.pop();const previous=navStack.current[navStack.current.length-1];setCategory(previous.category||'all');setCurrentFolder(previous.currentFolder||null);setActiveView(previous.activeView||'vault');setSearch('');setMobileMenu(false);}};window.addEventListener('popstate',onPop);return()=>window.removeEventListener('popstate',onPop);},[user]);
+ useEffect(()=>{if(!auth){setAuthReady(true);return;}return onAuthStateChanged(auth,nextUser=>{setUser(nextUser);setAuthReady(true);if(nextUser&&db){let sessionId='',newSession=false;try{const key=`aman-aja-session-${nextUser.uid}`;sessionId=sessionStorage.getItem(key)||'';if(!sessionId){newSession=true;sessionId=`${Date.now()}-${Math.random().toString(36).slice(2,9)}`;sessionStorage.setItem(key,sessionId);}}catch{newSession=true;sessionId=`${Date.now()}`;}if(newSession)addDoc(collection(db,'activityLogs'),{uid:nextUser.uid,email:nextUser.email||'',event:'login',sessionId,createdAt:serverTimestamp()}).catch(()=>{});}})},[]);
+ useEffect(()=>{
+  if(!authReady)return;
+  if(!user){navReady.current=false;return;}
+  if(!navReady.current){
+   const restored=readInitialNav();
+   navStack.current=restored.stack;
+   setCategory(restored.current.category);
+   setCurrentFolder(restored.current.currentFolder);
+   setActiveView(restored.current.activeView);
+   window.history.replaceState({amanAja:true,amanAjaNav:restored.current},'',getNavHash(restored.current));
+   persistNav(restored.current,restored.stack);
+   navReady.current=true;
+  }
+  const onPop=event=>{
+   const stateNav=event?.state?.amanAjaNav?normalizeNavState(event.state.amanAjaNav):null;
+   if(stateNav){
+    const prev=navStack.current[navStack.current.length-2];
+    if(prev&&prev.category===stateNav.category&&prev.currentFolder===stateNav.currentFolder&&prev.activeView===stateNav.activeView){
+     navStack.current.pop();
+    }else{
+     navStack.current.push(stateNav);
+     if(navStack.current.length>40)navStack.current=navStack.current.slice(-40);
+    }
+    persistNav(stateNav,navStack.current);
+    setCategory(stateNav.category);
+    setCurrentFolder(stateNav.currentFolder);
+    setActiveView(stateNav.activeView);
+    setSearch('');
+    setMobileMenu(false);
+    return;
+   }
+   if(navStack.current.length>1){
+    navStack.current.pop();
+    const previous=normalizeNavState(navStack.current[navStack.current.length-1]);
+    persistNav(previous,navStack.current);
+    setCategory(previous.category);
+    setCurrentFolder(previous.currentFolder);
+    setActiveView(previous.activeView);
+    setSearch('');
+    setMobileMenu(false);
+    return;
+   }
+   const fromHash=parseNavFromHash(window.location.hash,navStack.current[0]?.category||'all')||DEFAULT_NAV;
+   navStack.current=[fromHash];
+   persistNav(fromHash,navStack.current);
+   setCategory(fromHash.category);
+   setCurrentFolder(fromHash.currentFolder);
+   setActiveView(fromHash.activeView);
+   setSearch('');
+   setMobileMenu(false);
+  };
+  window.addEventListener('popstate',onPop);
+  return()=>window.removeEventListener('popstate',onPop);
+ },[authReady,user]);
  useEffect(()=>{if(!error)return;const timer=setTimeout(()=>setError(''),4000);return()=>clearTimeout(timer)},[error]);
  useEffect(()=>{if(!user||!db){setProfile(null);setProfileLoaded(false);return;}setProfileLoaded(false);return onSnapshot(doc(db,'users',user.uid),s=>{if(s.exists()){const data=s.data();if(isAdmin&&data.status!=='approved'){setProfile({...data,status:'approved'});setProfileLoaded(true);updateDoc(doc(db,'users',user.uid),{status:'approved'}).catch(e=>setError(`Status profil pemilik gagal diperbaiki: ${e.message}`));}else{setProfile(data);setProfileLoaded(true);}}else if(isAdmin){const ownerProfile={displayName:'Pemilik AMAN AJA',email:user.email||'',status:'approved',createdAt:serverTimestamp()};setProfile(ownerProfile);setProfileLoaded(true);setDoc(doc(db,'users',user.uid),ownerProfile,{merge:true}).catch(e=>setError(`Profil pemilik belum dapat dibuat: ${e.message}`));}else{setProfile(null);setProfileLoaded(true);}},e=>{setProfileLoaded(true);setError(`Gagal membaca profil akun: ${e.message}`)});},[user,isAdmin]);
  useEffect(()=>{if(!user||!db||(profile?.status!=='approved'&&!isAdmin)){setItems([]);return;}const q=query(collection(db,'users',user.uid,'items'),orderBy('createdAt','desc'));return onSnapshot(q,s=>setItems(s.docs.map(d=>({id:d.id,...d.data()}))),e=>setError(`Gagal membaca file: ${e.message}`));},[user,profile?.status,isAdmin]);
- useEffect(()=>{if(!user||!db||(profile?.status!=='approved'&&!isAdmin)){setFolders([]);return;}return onSnapshot(query(collection(db,'users',user.uid,'folders'),orderBy('createdAt','asc')),s=>setFolders(s.docs.map(d=>({id:d.id,...d.data()}))),e=>setError(`Gagal membaca folder: ${e.message}`));},[user,profile?.status,isAdmin]);
+ useEffect(()=>{if(!user||!db||(profile?.status!=='approved'&&!isAdmin)){setFolders([]);setFoldersLoaded(false);return;}setFoldersLoaded(false);return onSnapshot(query(collection(db,'users',user.uid,'folders'),orderBy('createdAt','asc')),s=>{setFolders(s.docs.map(d=>({id:d.id,...d.data()})));setFoldersLoaded(true);},e=>{setError(`Gagal membaca folder: ${e.message}`)});},[user,profile?.status,isAdmin]);
+ useEffect(()=>{if(profileLoaded&&!isAdmin&&activeView==='members'){applyNavTarget(DEFAULT_NAV,{replace:true});}},[profileLoaded,isAdmin,activeView]);
+ useEffect(()=>{if(foldersLoaded&&currentFolder&&!folders.some(f=>f.id===currentFolder)){applyNavTarget({activeView:'vault',category,currentFolder:null},{replace:true});}},[foldersLoaded,currentFolder,folders,category]);
  useEffect(()=>{if(!isAdmin||!db){setMemberUsers([]);return;}return onSnapshot(collection(db,'users'),s=>setMemberUsers(s.docs.filter(d=>d.id!==user.uid).map(d=>({uid:d.id,...d.data()})).sort((a,b)=>(b.createdAt?.toMillis?.()||0)-(a.createdAt?.toMillis?.()||0))),e=>setError(`Gagal memuat daftar anggota: ${e.message}`));},[isAdmin]);
  const databaseUrl=import.meta.env.VITE_FIREBASE_DATABASE_URL; const presenceDb=useMemo(()=>{try{return firebaseReady&&databaseUrl?getDatabase(undefined,databaseUrl):null}catch{return null}},[databaseUrl]);
  useEffect(()=>{if(!user||!presenceDb)return;const presenceRef=databaseRef(presenceDb,`presence/${user.uid}`);const connectedRef=databaseRef(presenceDb,'.info/connected');return onDatabaseValue(connectedRef,async snapshot=>{if(snapshot.val()===true){try{await onDisconnect(presenceRef).set({uid:user.uid,email:user.email||'',displayName:profile?.displayName||'',status:'offline',lastSeen:{'.sv':'timestamp'}});await setDatabaseValue(presenceRef,{uid:user.uid,email:user.email||'',displayName:profile?.displayName||'',status:'online',lastSeen:Date.now()});}catch(e){setError(`Status online belum dapat diperbarui: ${e.message}`)}}});},[user,presenceDb,profile?.displayName]);
  useEffect(()=>{if(!isAdmin||!presenceDb||!memberUsers.length){setPresenceByUid({});return;}const cleanups=memberUsers.map(member=>onDatabaseValue(databaseRef(presenceDb,`presence/${member.uid}`),snap=>setPresenceByUid(current=>({...current,[member.uid]:snap.val()||null})),()=>setPresenceByUid(current=>({...current,[member.uid]:null}))));return()=>cleanups.forEach(unsub=>unsub());},[isAdmin,presenceDb,memberUsers]);
  useEffect(()=>{if(!isAdmin||!db){setActivityLogs([]);return;}return onSnapshot(query(collection(db,'activityLogs'),orderBy('createdAt','desc'),limit(100)),snap=>setActivityLogs(snap.docs.map(d=>({id:d.id,...d.data()}))),e=>setError(`Gagal memuat log aktivitas: ${e.message}`));},[isAdmin]);
- async function handleLogout(){try{if(user&&db)await addDoc(collection(db,'activityLogs'),{uid:user.uid,email:user.email||'',event:'logout',sessionId:(()=>{try{return sessionStorage.getItem(`aman-aja-session-${user.uid}`)||''}catch{return ''}})(),createdAt:serverTimestamp()});if(user&&presenceDb)await setDatabaseValue(databaseRef(presenceDb,`presence/${user.uid}`),{uid:user.uid,email:user.email||'',displayName:profile?.displayName||'',status:'offline',lastSeen:Date.now()});}catch(e){console.warn('Pencatatan keluar:',e)}finally{try{sessionStorage.removeItem(`aman-aja-session-${user?.uid}`)}catch{};await signOut(auth)}}
+ async function handleLogout(){try{if(user&&db)await addDoc(collection(db,'activityLogs'),{uid:user.uid,email:user.email||'',event:'logout',sessionId:(()=>{try{return sessionStorage.getItem(`aman-aja-session-${user.uid}`)||''}catch{return ''}})(),createdAt:serverTimestamp()});if(user&&presenceDb)await setDatabaseValue(databaseRef(presenceDb,`presence/${user.uid}`),{uid:user.uid,email:user.email||'',displayName:profile?.displayName||'',status:'offline',lastSeen:Date.now()});}catch(e){console.warn('Pencatatan keluar:',e)}finally{try{sessionStorage.removeItem(`aman-aja-session-${user?.uid}`)}catch{};clearSavedNav();navStack.current=[{...DEFAULT_NAV}];navReady.current=false;setFoldersLoaded(false);setCategory('all');setCurrentFolder(null);setActiveView('vault');setSearch('');try{window.history.replaceState(null,'',window.location.pathname+window.location.search)}catch{};await signOut(auth)}}
  const pendingCount=useMemo(()=>memberUsers.filter(x=>x.status==='pending').length,[memberUsers]);
  const visible=useMemo(()=>items.filter(x=>(category==='all'||x.category===category)&&(x.folderId||null)===(currentFolder||null)&&(`${x.name} ${x.category}`.toLowerCase().includes(search.toLowerCase()))),[items,category,currentFolder,search]);
  const visibleFolders=useMemo(()=>folders.filter(f=>(f.parentId||null)===(currentFolder||null)&&(category==='all'?true:f.category===category)&&f.name.toLowerCase().includes(search.toLowerCase())),[folders,currentFolder,category,search]);
@@ -569,6 +712,7 @@ function App(){
  function cancelItemLongPress(){clearTimeout(longPressTimer.current)}
  function openItemFromCard(item){if(longPressTriggered.current){longPressTriggered.current=false;return;}if(item.category==='note')alert(item.description||'');else if(item.storageProvider==='gdrive'||item.publicId)openPrivateItem(item);else if(item.url)window.open(item.url,'_blank','noopener,noreferrer')}
  async function changeMemberStatus(target,action){if(!isAdmin||!target?.uid)return;const labels={activate:'mengaktifkan',disable:'menonaktifkan',reject:'menolak'};if(!confirm(`Yakin ingin ${labels[action]||'mengubah status'} anggota ${target.email||target.uid}?`))return;setBusy(true);setError('');try{await api('/api/member-status',{method:'POST',body:JSON.stringify({memberUid:target.uid,action})});setError(`Status anggota ${target.email||target.uid} berhasil diperbarui.`);}catch(e){setError(`Gagal mengubah status anggota: ${e.message}`)}finally{setBusy(false)}}
+ if(!authReady)return <main className="auth-wrap"><section className="auth-card status-card"><div className="brand-icon"><Shield size={42}/></div><h2>Memuat brankas...</h2><p className="muted">Memulihkan sesi Anda.</p></section></main>;
  if(!user)return <main className="auth-wrap"><section className="auth-card"><div className="brand-icon"><Shield size={46}/></div><h1>AMAN<br/>AJA</h1><p className="muted intro">Brankas digital pribadi untuk menyimpan semua hal penting Anda.</p>{!firebaseReady&&<div className="notice">Hubungkan Firebase terlebih dahulu. Panduan tersedia di README.</div>}<form onSubmit={submitAuth}>{authMode==='register'&&<><label>NAMA LENGKAP</label><div className="field"><Users/><input type="text" placeholder="Nama lengkap anggota" value={fullName} onChange={e=>setFullName(e.target.value)} maxLength="80" required/></div></>}<label>ALAMAT EMAIL</label><div className="field"><Mail/><input type="email" placeholder="nama@email.com" value={email} onChange={e=>setEmail(e.target.value)} required/></div><label>KATA SANDI</label><div className="field"><Lock/><input type={showPass?'text':'password'} placeholder="Minimal 6 karakter" value={password} onChange={e=>setPassword(e.target.value)} minLength="6" required/><button type="button" className="icon-btn" onClick={()=>setShowPass(!showPass)}>{showPass?<EyeOff/>:<Eye/>}</button></div>{authMode==='login'&&<button type="button" className="forgot" onClick={resetPassword}>LUPA PASSWORD?</button>}{error&&<p className="error">{error}</p>}<button className="primary full" disabled={busy}>{busy?'Memproses...':authMode==='login'?'MASUK KE BRANKAS':'DAFTAR Rp50.000'}</button></form><div className="or">KEANGGOTAAN Rp50.000</div><p className="muted small-center">Pendaftaran baru menunggu verifikasi pembayaran dan persetujuan pemilik.</p><button className="switch" onClick={()=>{setAuthMode(authMode==='login'?'register':'login');setError('')}}>{authMode==='login'?'Belum punya akun? Daftar':'Sudah punya akun? Masuk'}</button></section></main>;
  if(!profileLoaded)return <main className="auth-wrap"><section className="auth-card status-card"><h2>Memuat akun...</h2><p className="muted">Memeriksa profil dan status keanggotaan.</p></section></main>;
  if(!profile&&!isAdmin)return <main className="auth-wrap"><section className="auth-card status-card"><h2>Profil akun tidak ditemukan</h2><p className="muted">Data akun belum tersedia di Firestore. Silakan keluar dan hubungi pemilik aplikasi.</p><button className="primary full" onClick={handleLogout}>Keluar</button></section></main>;
