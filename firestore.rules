@@ -36,5 +36,12 @@ service cloud.firestore {
         allow read, write: if isSelf(userId) && approved(userId);
       }
     }
+
+    match /driveTokens/{userId} {
+      allow read, write: if false;
+    }
+    match /driveOAuthStates/{stateId} {
+      allow read, write: if false;
+    }
   }
 }
