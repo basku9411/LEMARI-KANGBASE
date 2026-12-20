@@ -313,148 +313,506 @@ footer{font-size:9px;padding:27px 0 8px}
 .global-search-result>svg{flex:0 0 auto;color:#a3acba}
 @media(max-width:700px){.global-search-toggle{width:34px;height:34px;flex-basis:34px;border-radius:9px}.global-search-toggle svg{width:17px;height:17px}.global-search-panel{top:66px;right:9px;width:calc(100vw - 18px);max-height:74vh;border-radius:16px}.global-search-input-wrap{padding:12px}.global-search-input-wrap input{font-size:13px}.global-search-result{gap:9px;padding:10px 8px}.global-search-result-icon{width:34px;height:34px;flex-basis:34px}}
 
-/* Ikon 3D realistis untuk kartu kategori, folder, dan file */
-.icon-3d{display:block;flex-shrink:0;filter:drop-shadow(0 8px 12px rgba(15,20,45,.2));transition:transform .22s cubic-bezier(.22,1,.36,1),filter .22s ease}
-.cat-icon-3d{width:64px;height:64px;border-radius:0;background:transparent!important;box-shadow:none!important;margin-bottom:10px;padding:0;display:flex;align-items:center;justify-content:flex-start}
-.cat-icon-3d svg,.cat-icon-3d .icon-3d{width:62px;height:62px}
-.category-list .category-card .cat-icon-3d{width:52px;height:52px;margin:0;justify-content:center}
-.category-list .category-card .cat-icon-3d svg,.category-list .category-card .cat-icon-3d .icon-3d{width:50px;height:50px}
-.category-card:hover .icon-3d,.folder-tile:hover .icon-3d,.file-tile:hover .icon-3d{transform:translateY(-3px) scale(1.06);filter:drop-shadow(0 13px 18px rgba(15,20,45,.28))}
-.folder-icon-3d{display:inline-flex;align-items:center;justify-content:center;background:transparent;padding:0}
-.folder-icon-3d .icon-3d{width:62px;height:62px}
-.explorer-list .folder-icon-3d .icon-3d{width:44px;height:44px}
-.file-type-3d{width:48px;height:48px;border-radius:0;background:transparent!important;box-shadow:none!important;padding:0;display:grid;place-items:center}
-.file-type-3d svg,.file-type-3d .icon-3d{width:46px;height:46px}
-.file-tile .file-type-3d{width:70px;height:70px;border-radius:0;margin:2px auto 0}
-.file-tile .file-type-3d svg,.file-tile .file-type-3d .icon-3d{width:68px;height:68px}
-.global-search-icon-3d{background:transparent!important}
-.global-search-icon-3d .icon-3d{width:34px;height:34px}
+/* Ikon 3D kartu kategori, folder, dan file */
+.vault-3d-icon{display:block;flex-shrink:0;transition:transform .2s ease}
+.cat-icon.cat-icon-3d{width:52px;height:52px;border-radius:16px;padding:4px;box-shadow:inset 0 1px 0 #ffffff99,0 6px 14px #1f24400e}
+.cat-icon.cat-icon-3d svg{width:100%;height:100%}
+.category-card:hover .cat-icon.cat-icon-3d .vault-3d-icon,.folder-tile:hover .vault-3d-icon,.file-tile:hover .vault-3d-icon{transform:translateY(-2px) scale(1.04)}
+.category-list .category-card .cat-icon.cat-icon-3d{width:46px;height:46px;padding:3px}
+.file-type.file-type-3d{width:46px;height:46px;background:transparent;border-radius:12px;padding:2px}
+.file-tile .file-type.file-type-3d{width:56px;height:56px;margin:2px 0}
+.file-type.file-type-3d svg{width:100%;height:100%}
+.folder-open .vault-3d-icon{width:48px;height:48px}
+.global-search-result-icon.is-3d{background:transparent!important;width:36px;height:36px}
+.global-search-result-icon.is-3d svg{width:32px;height:32px}
+html[data-aman-theme=dark] .cat-icon.cat-icon-3d{box-shadow:inset 0 1px 0 #ffffff1a,0 8px 18px #00000033}
+html[data-aman-theme=dark] .cat-icon.cat-icon-3d.pink{background:#3a1d32}
+html[data-aman-theme=dark] .cat-icon.cat-icon-3d.violet{background:#2d2049}
+html[data-aman-theme=dark] .cat-icon.cat-icon-3d.blue{background:#1b2c4c}
+html[data-aman-theme=dark] .cat-icon.cat-icon-3d.amber{background:#3d2d16}
+html[data-aman-theme=dark] .cat-icon.cat-icon-3d.green{background:#163830}
+html[data-aman-theme=dark] .cat-icon.cat-icon-3d.orange{background:#3d2419}
+html[data-aman-theme=dark] .cat-icon.cat-icon-3d.purple{background:#28234a}
+
+/* Modal Antrean Multi-Upload */
+.upload-queue-backdrop{z-index:50;padding:16px}
+.upload-queue-modal{width:min(100%,580px);max-height:min(86vh,720px);padding:22px;display:flex;flex-direction:column;gap:14px;overflow:hidden}
+.upload-queue-head{display:flex;align-items:flex-start;justify-content:space-between;gap:12px;padding-right:34px}
+.upload-queue-head h3{margin:0 0 4px;font-size:17px}
+.upload-queue-sub{margin:0;font-size:12px;color:#7f879a}
+.upload-queue-close:disabled{opacity:.45;cursor:not-allowed}
+.upload-summary-pills{display:flex;flex-wrap:wrap;gap:6px}
+.summary-chip{display:inline-flex;align-items:center;padding:5px 10px;border-radius:9px;font-size:11px;font-weight:700;background:#f3f4fa;color:#4a5368}
+.summary-chip.is-queued{background:#efedff;color:#5038ef}
+.summary-chip.is-success{background:#e7f8ee;color:#157947}
+.summary-chip.is-error{background:#feecec;color:#b42837}
+.summary-chip.is-cancelled{background:#f3f4f6;color:#6b7280}
+.upload-queue-list{flex:1;min-height:120px;max-height:400px;overflow-y:auto;display:flex;flex-direction:column;gap:8px;padding-right:2px}
+.upload-dropzone{border:2px dashed #d5d9ea;border-radius:16px;padding:34px 18px;display:flex;flex-direction:column;align-items:center;gap:8px;text-align:center;color:#6e778c;cursor:pointer;position:relative;overflow:hidden;background:#fafbff}
+.upload-dropzone svg{color:#5038ef}
+.upload-dropzone b{font-size:14px;color:#232940}
+.upload-dropzone span{font-size:11.5px}
+.upload-dropzone input{position:absolute;inset:0;opacity:0;cursor:pointer}
+.upload-queue-row{display:flex;align-items:center;gap:11px;padding:10px 12px;border:1px solid #eceef5;border-radius:14px;background:#fafbfe}
+.upload-queue-row.is-success{border-color:#c8eed9;background:#f4fcf7}
+.upload-queue-row.is-error{border-color:#f6ccd1;background:#fff7f8}
+.upload-row-icon{flex-shrink:0;display:grid;place-items:center}
+.upload-row-body{flex:1;min-width:0;display:flex;flex-direction:column;gap:5px}
+.upload-row-top{display:flex;flex-direction:column;gap:2px}
+.upload-row-top b{font-size:12.5px;color:#20243a;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.upload-row-meta{font-size:10.5px;color:#858da0}
+.upload-progress-wrap{display:flex;align-items:center;gap:8px}
+.upload-progress-track{flex:1;height:6px;border-radius:99px;background:#e4e7f3;overflow:hidden}
+.upload-progress-fill{height:100%;border-radius:99px;background:linear-gradient(90deg,#6555ed,#4b38d2);transition:width .18s ease}
+.upload-progress-pct{font-size:10.5px;font-weight:700;color:#5038ef;min-width:34px;text-align:right;font-variant-numeric:tabular-nums}
+.upload-status-text{display:inline-flex;align-items:center;gap:5px;font-size:11px;font-weight:600}
+.upload-status-text.is-queued{color:#6a7287}
+.upload-status-text.is-success{color:#157947}
+.upload-status-text.is-error{color:#b42837;overflow-wrap:anywhere}
+.upload-status-text.is-cancelled{color:#788091}
+.upload-row-actions{flex-shrink:0;display:flex;align-items:center;gap:6px}
+.queue-btn{display:inline-flex;align-items:center;gap:4px;border:1px solid #e1e4ef;background:#fff;color:#4a5368;border-radius:9px;padding:6px 9px;font-size:11px;font-weight:700}
+.queue-btn.is-retry{border-color:#cfc9ff;background:#f3f1ff;color:#5038ef}
+.queue-btn.is-cancel{border-color:#f2d1d6;background:#fff4f5;color:#b42837}
+.queue-btn:disabled{opacity:.5;cursor:not-allowed}
+.queue-spinner{color:#5038ef;display:grid;place-items:center;padding:4px}
+.spin{animation:aman-spin .9s linear infinite}
+@keyframes aman-spin{to{transform:rotate(360deg)}}
+.upload-queue-footer{display:flex;align-items:center;justify-content:space-between;gap:10px;flex-wrap:wrap;padding-top:6px;border-top:1px solid #eceef4}
+.upload-footer-actions{display:flex;align-items:center;gap:8px;flex-wrap:wrap;margin-left:auto}
+.queue-danger-btn{display:inline-flex;align-items:center;gap:6px;border:0;background:#feecec;color:#b42837;border-radius:10px;padding:9px 13px;font-size:11.5px;font-weight:700}
+
+html[data-aman-theme=dark] .upload-queue-sub,html[data-aman-theme=dark] .upload-row-meta,html[data-aman-theme=dark] .upload-status-text.is-queued{color:#aeb9cc}
+html[data-aman-theme=dark] .summary-chip{background:#263349;color:#d6deee}
+html[data-aman-theme=dark] .summary-chip.is-queued{background:#39316f;color:#e0dcff}
+html[data-aman-theme=dark] .summary-chip.is-success{background:#183a2c;color:#7ee2ad}
+html[data-aman-theme=dark] .summary-chip.is-error{background:#432028;color:#fca5a5}
+html[data-aman-theme=dark] .upload-dropzone{background:#172235;border-color:#3a4961;color:#aeb9cc}
+html[data-aman-theme=dark] .upload-dropzone b{color:#f1f4fa}
+html[data-aman-theme=dark] .upload-queue-row{background:#232f44;border-color:#344158}
+html[data-aman-theme=dark] .upload-queue-row.is-success{background:#193129;border-color:#265442}
+html[data-aman-theme=dark] .upload-queue-row.is-error{background:#382026;border-color:#5c2d37}
+html[data-aman-theme=dark] .upload-row-top b{color:#f1f4fa}
+html[data-aman-theme=dark] .upload-progress-track{background:#344158}
+html[data-aman-theme=dark] .upload-progress-pct{color:#c9c2ff}
+html[data-aman-theme=dark] .queue-btn{background:#2a374f;border-color:#3d4d68;color:#e2e8f5}
+html[data-aman-theme=dark] .queue-btn.is-retry{background:#39316f;border-color:#5549a6;color:#e0dcff}
+html[data-aman-theme=dark] .queue-btn.is-cancel{background:#432028;border-color:#69303c;color:#fca5a5}
+html[data-aman-theme=dark] .upload-queue-footer{border-color:#344158}
+html[data-aman-theme=dark] .queue-danger-btn{background:#432028;color:#fca5a5}
+
 @media(max-width:700px){
- .cat-icon-3d{width:56px;height:56px;margin-bottom:8px}
- .cat-icon-3d svg,.cat-icon-3d .icon-3d{width:54px;height:54px}
- .category-list .category-card .cat-icon-3d{width:44px;height:44px}
- .category-list .category-card .cat-icon-3d svg,.category-list .category-card .cat-icon-3d .icon-3d{width:42px;height:42px}
- .folder-icon-3d .icon-3d{width:56px;height:56px}
- .explorer-list .folder-icon-3d .icon-3d{width:38px;height:38px}
- .file-type-3d{width:42px;height:42px}
- .file-type-3d svg,.file-type-3d .icon-3d{width:40px;height:40px}
- .file-tile .file-type-3d{width:62px;height:62px}
- .file-tile .file-type-3d svg,.file-tile .file-type-3d .icon-3d{width:60px;height:60px}
+ .cat-icon.cat-icon-3d{width:42px;height:42px;border-radius:13px;padding:3px}
+ .category-list .category-card .cat-icon.cat-icon-3d{width:38px;height:38px}
+ .file-type.file-type-3d{width:38px;height:38px}
+ .file-tile .file-type.file-type-3d{width:48px;height:48px}
+ .folder-open .vault-3d-icon{width:42px;height:42px}
+ .upload-queue-backdrop{padding:0;align-items:flex-end}
+ .upload-queue-modal{width:100%;max-height:88vh;border-radius:22px 22px 0 0;padding:18px 14px calc(18px + env(safe-area-inset-bottom))}
+ .upload-queue-row{padding:9px 10px;gap:9px}
+ .upload-row-actions .queue-btn span{display:none}
+ .upload-row-actions .queue-btn{padding:7px}
+ .upload-queue-footer{flex-direction:column;align-items:stretch}
+ .upload-add-more,.upload-footer-actions{width:100%;justify-content:center;margin-left:0}
+ .upload-footer-actions .upload-btn,.upload-footer-actions .secondary-btn,.upload-footer-actions .queue-danger-btn{flex:1;justify-content:center}
 }
 
-/* Panel progres unggahan banyak file */
-.upload-progress-panel{background:#fff;border:1px solid #e6e9f2;border-radius:16px;padding:14px 16px;margin:0 0 18px;box-shadow:0 6px 22px rgba(26,33,66,.06)}
-.upload-progress-head{display:flex;align-items:flex-start;justify-content:space-between;gap:12px;margin-bottom:12px}
-.upload-progress-head b{display:block;font-size:13px;color:#20243a}
-.upload-progress-head p{margin:3px 0 0;font-size:11px;color:#8790a3}
-.upload-progress-close{width:30px;height:30px;flex-shrink:0;border:1px solid #e7eaf2;border-radius:9px;background:#f7f8fc;color:#6c7487;display:grid;place-items:center}
-.upload-progress-list{display:grid;gap:8px;max-height:240px;overflow:auto;padding-right:2px}
-.upload-progress-item{display:flex;align-items:center;gap:11px;padding:9px 11px;border-radius:12px;background:#f8f9fd;border:1px solid #eef0f7}
-.upload-progress-icon{flex-shrink:0;display:grid;place-items:center}
-.upload-progress-meta{flex:1;min-width:0}
-.upload-progress-row{display:flex;align-items:center;justify-content:space-between;gap:10px}
-.upload-progress-row b{font-size:11.5px;color:#23283e;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
-.upload-progress-row span{font-size:10.5px;font-weight:700;color:#5038ef;flex-shrink:0}
-.upload-progress-meta small{display:block;font-size:9.5px;color:#8a93a6;margin:2px 0 6px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
-.upload-progress-track{height:6px;border-radius:99px;background:#e6e9f4;overflow:hidden}
-.upload-progress-fill{height:100%;border-radius:99px;background:linear-gradient(90deg,#6858ef,#4a37d0);transition:width .2s ease}
-.upload-progress-fill.is-done{background:linear-gradient(90deg,#22c55e,#16a34a)}
-.upload-progress-fill.is-error{background:linear-gradient(90deg,#ef4444,#dc2626)}
+/* Modal Google Drive & Migrasi */
+.drive-nav-badge{padding:3px 7px;border-radius:7px;background:#eef0f7;color:#68728a;font-weight:700;font-size:9.5px!important}
+.drive-nav-badge.is-on{background:#e7f8ee;color:#157947}
+.drive-modal{width:min(100%,640px);max-height:min(88vh,760px);padding:22px;display:flex;flex-direction:column;gap:12px;overflow:hidden}
+.drive-status-banner{display:flex;align-items:center;gap:12px;padding:13px 14px;border-radius:14px;border:1px solid #e6e8f2;background:#f8f9fe;flex-wrap:wrap}
+.drive-status-banner.is-connected{background:#f2fbf6;border-color:#c4ebd4}
+.drive-status-icon{width:40px;height:40px;border-radius:12px;display:grid;place-items:center;background:#efedff;color:#5038ef;flex-shrink:0}
+.drive-status-banner.is-connected .drive-status-icon{background:#dcf5e6;color:#157947}
+.drive-status-text{flex:1;min-width:180px;display:flex;flex-direction:column;gap:3px}
+.drive-status-text b{font-size:13px;color:#20243a}
+.drive-status-text small{font-size:11px;line-height:1.45;color:#6f788e}
+.drive-status-actions{flex-shrink:0}
+.drive-stats-grid{display:grid;grid-template-columns:repeat(5,minmax(0,1fr));gap:8px}
+.drive-stat-card{padding:10px 9px;border-radius:12px;border:1px solid #eceef5;background:#fafbfe;display:flex;flex-direction:column;gap:3px}
+.drive-stat-card small{font-size:9.5px;font-weight:700;color:#7f879a}
+.drive-stat-card b{font-size:16px;color:#20243a;font-variant-numeric:tabular-nums}
+.drive-stat-card.is-success b{color:#157947}
+.drive-stat-card.is-pending b{color:#5038ef}
+.drive-stat-card.is-error b{color:#b42837}
+.drive-stat-card.is-saved b{color:#0f766e;font-size:13px}
+.drive-safety-note{display:flex;align-items:center;gap:8px;padding:10px 12px;border-radius:11px;background:#eef6ff;color:#1e4d9b;font-size:11px;font-weight:600;line-height:1.45}
+.drive-safety-note svg{flex-shrink:0}
+.drive-migration-controls{display:flex;align-items:center;gap:8px;flex-wrap:wrap}
+.drive-last-message{padding:9px 12px;border-radius:10px;background:#f4f5fb;color:#2f364d;font-size:11.5px;font-weight:600}
+.drive-migration-list{max-height:270px}
+.drive-empty-note{padding:26px 14px;text-align:center;font-size:12px;color:#828a9e;border:1px dashed #dde1ee;border-radius:12px}
+.drive-nav-badge.is-warn{background:#fff1d6;color:#9a5b00}
+.drive-status-banner.is-reconnect{background:#fff8eb;border-color:#f3d28e}
+.drive-status-banner.is-reconnect .drive-status-icon{background:#ffebc2;color:#a15c00}
+.drive-action-pair{display:flex;align-items:center;gap:8px;flex-wrap:wrap}
+.drive-reconnect-alert{display:flex;align-items:center;gap:12px;padding:12px 15px;margin-bottom:14px;border-radius:14px;border:1px solid #f2cf84;background:#fff8ea;color:#744300;flex-wrap:wrap}
+.drive-reconnect-alert svg{flex-shrink:0;color:#b46900}
+.drive-reconnect-alert>div{flex:1;min-width:190px;display:flex;flex-direction:column;gap:2px}
+.drive-reconnect-alert b{font-size:12.5px}
+.drive-reconnect-alert small{font-size:11px;line-height:1.4}
+
+.upload-overall-progress{display:flex;flex-direction:column;gap:6px;padding:10px 12px;border-radius:12px;border:1px solid #e6e8f4;background:#f7f8fe}
+.upload-overall-meta{display:flex;align-items:center;justify-content:space-between;gap:10px;font-size:11.5px;color:#4f5870}
+.upload-overall-meta b{color:#5038ef;font-variant-numeric:tabular-nums}
+.upload-progress-track.is-overall{height:8px}
+
+/* Pratinjau File, Foto, Video, Dokumen, Catatan di Dalam Aplikasi */
+.preview-backdrop{position:fixed;inset:0;z-index:60;background:rgba(12,16,30,.72);backdrop-filter:blur(6px);display:flex;align-items:center;justify-content:center;padding:18px}
+.preview-shell{width:min(100%,960px);height:min(90vh,780px);background:#fff;border-radius:20px;border:1px solid #e4e7f2;box-shadow:0 26px 80px rgba(10,14,30,.38);display:flex;flex-direction:column;overflow:hidden;color:#20243a}
+.preview-head{display:flex;align-items:center;gap:12px;padding:12px 16px;border-bottom:1px solid #edf0f6;background:#fafbfe}
+.preview-back-btn{flex-shrink:0}
+.preview-title-group{flex:1;min-width:0;display:flex;flex-direction:column;gap:2px}
+.preview-title-group b{font-size:13px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.preview-title-group small{font-size:10.5px;color:#7d869c}
+.preview-head-actions{display:flex;align-items:center;gap:6px;flex-shrink:0}
+.preview-close-x{position:static!important;width:32px;height:32px}
+.preview-stage{flex:1;min-height:0;overflow:auto;display:flex;align-items:center;justify-content:center;padding:16px;background:#f3f5fb}
+.preview-media{max-width:100%;max-height:100%;border-radius:12px;object-fit:contain;box-shadow:0 12px 32px rgba(16,20,38,.18);background:#0f172a}
+.preview-doc{width:100%;height:100%;display:flex;flex-direction:column;gap:10px}
+.preview-doc iframe{flex:1;min-height:340px;width:100%;border:1px solid #dfe3f0;border-radius:12px;background:#fff}
+.preview-doc-bar{display:flex;align-items:center;justify-content:center;gap:10px;flex-wrap:wrap}
+.preview-note{width:min(100%,720px);max-height:100%;overflow:auto;background:#fff;border:1px solid #e6e9f2;border-radius:16px;padding:20px;display:flex;flex-direction:column;gap:14px}
+.preview-note h4{margin:0;font-size:16px;color:#20243a}
+.preview-note pre{margin:0;white-space:pre-wrap;word-break:break-word;font-family:inherit;font-size:13.5px;line-height:1.65;color:#394258}
+.preview-doc-card{max-width:460px;padding:28px 24px;border-radius:18px;background:#fff;border:1px solid #e6e9f2;text-align:center;display:flex;flex-direction:column;align-items:center;gap:12px}
+.preview-doc-card h4{margin:0;font-size:15px;overflow-wrap:anywhere}
+.preview-doc-card p{margin:0;font-size:12px;line-height:1.5;color:#6e778c;overflow-wrap:anywhere}
+.preview-state{display:flex;flex-direction:column;align-items:center;gap:10px;text-align:center;color:#5a6379;font-size:13px;padding:24px}
+.preview-state.is-error{color:#b42837}
+
+html[data-aman-theme=dark] .drive-nav-badge{background:#263349;color:#aeb9cc}
+html[data-aman-theme=dark] .drive-nav-badge.is-on{background:#183a2c;color:#7ee2ad}
+html[data-aman-theme=dark] .drive-nav-badge.is-warn{background:#4a3414;color:#fcd37d}
+html[data-aman-theme=dark] .drive-status-banner{background:#232f44;border-color:#344158}
+html[data-aman-theme=dark] .drive-status-banner.is-connected{background:#183128;border-color:#285844}
+html[data-aman-theme=dark] .drive-status-banner.is-reconnect{background:#3b2c16;border-color:#745420}
+html[data-aman-theme=dark] .drive-status-banner.is-reconnect .drive-status-icon{background:#523c1b;color:#fcd37d}
+html[data-aman-theme=dark] .drive-reconnect-alert{background:#3a2b14;border-color:#785722;color:#fde6b8}
+html[data-aman-theme=dark] .drive-reconnect-alert svg{color:#fcd37d}
+html[data-aman-theme=dark] .upload-overall-progress{background:#232f44;border-color:#344158}
+html[data-aman-theme=dark] .upload-overall-meta{color:#c9d2e3}
+html[data-aman-theme=dark] .upload-overall-meta b{color:#c4baff}
+html[data-aman-theme=dark] .preview-shell{background:#1c2638;border-color:#344158;color:#f1f4fa}
+html[data-aman-theme=dark] .preview-head{background:#222d42;border-color:#344158}
+html[data-aman-theme=dark] .preview-title-group small{color:#aeb9cc}
+html[data-aman-theme=dark] .preview-stage{background:#131b2b}
+html[data-aman-theme=dark] .preview-note,html[data-aman-theme=dark] .preview-doc-card{background:#1c2638;border-color:#344158;color:#e7eaf2}
+html[data-aman-theme=dark] .preview-note h4{color:#f1f4fa}
+html[data-aman-theme=dark] .preview-note pre,html[data-aman-theme=dark] .preview-doc-card p{color:#c5cede}
+html[data-aman-theme=dark] .preview-doc iframe{border-color:#344158}
+html[data-aman-theme=dark] .drive-status-text b,html[data-aman-theme=dark] .drive-stat-card b{color:#f1f4fa}
+html[data-aman-theme=dark] .drive-status-text small,html[data-aman-theme=dark] .drive-stat-card small,html[data-aman-theme=dark] .drive-empty-note{color:#aeb9cc}
+html[data-aman-theme=dark] .drive-stat-card{background:#232f44;border-color:#344158}
+html[data-aman-theme=dark] .drive-stat-card.is-success b{color:#7ee2ad}
+html[data-aman-theme=dark] .drive-stat-card.is-pending b{color:#c4baff}
+html[data-aman-theme=dark] .drive-stat-card.is-error b{color:#fca5a5}
+html[data-aman-theme=dark] .drive-stat-card.is-saved b{color:#5eead4}
+html[data-aman-theme=dark] .drive-safety-note{background:#1c2c47;color:#a8cbff}
+html[data-aman-theme=dark] .drive-last-message{background:#263349;color:#e7eaf2}
+
 @media(max-width:700px){
- .upload-progress-panel{padding:12px;border-radius:14px;margin-bottom:14px}
- .upload-progress-head b{font-size:12px}
- .upload-progress-head p{font-size:10px}
- .upload-progress-item{padding:8px 9px;gap:9px}
- .upload-progress-row b{font-size:10.5px}
- .upload-progress-row span{font-size:10px}
+ .drive-modal{width:100%;max-height:90vh;border-radius:22px 22px 0 0;padding:18px 14px calc(18px + env(safe-area-inset-bottom))}
+ .drive-stats-grid{grid-template-columns:repeat(2,minmax(0,1fr))}
+ .drive-stats-grid .drive-stat-card:last-child{grid-column:1/-1}
+ .drive-status-actions{width:100%}
+ .drive-status-actions button{width:100%;justify-content:center}
+ .drive-action-pair{width:100%}
+ .drive-migration-controls button{flex:1;justify-content:center}
+ .drive-reconnect-alert button{width:100%;justify-content:center}
+ .preview-backdrop{padding:0}
+ .preview-shell{width:100%;height:100vh;border-radius:0;border:0}
+ .preview-head{padding:10px 12px;gap:8px}
+ .preview-head-actions .queue-btn span{display:none}
+ .preview-stage{padding:10px}
+ .explorer-toolbar .toolbar .upload-btn,.explorer-toolbar .toolbar .secondary-btn{white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
 }
 
-/* Panel koneksi Google Drive pribadi & migrasi lossless */
-.drive-alert-banner{display:flex;align-items:center;justify-content:space-between;gap:14px;flex-wrap:wrap;margin:0 0 16px}
-.drive-alert-banner b{display:block;font-size:12.5px;margin-bottom:3px}
-.drive-alert-banner p{margin:0;font-size:11px;line-height:1.45}
-.drive-panel{background:#fff;border:1px solid #e6e9f2;border-radius:18px;padding:18px 20px;margin:18px 0 20px;box-shadow:0 4px 16px rgba(26,33,66,.05)}
-.drive-panel-head{display:flex;align-items:flex-start;justify-content:space-between;gap:14px;flex-wrap:wrap}
-.drive-panel-title{display:flex;align-items:flex-start;gap:12px;flex:1;min-width:220px}
-.drive-panel-title h3{margin:0 0 4px;font-size:15px;color:#20243a}
-.drive-panel-title p{margin:0;font-size:11.5px;line-height:1.5;color:#7e879b}
-.drive-badge{width:38px;height:38px;flex-shrink:0;border-radius:11px;background:#efedff;color:#5038ef;display:grid;place-items:center}
-.drive-badge.is-connected{background:#e7f8ee;color:#15803d}
-.drive-badge.is-warning{background:#fff5d9;color:#a16207}
-.drive-panel-actions{display:flex;align-items:center;gap:8px;flex-wrap:wrap}
-.drive-disconnect-btn{background:#fff1f2!important;color:#c43c50!important}
-.drive-stats{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:10px;margin-top:14px}
-.drive-stat{background:#f8f9fd;border:1px solid #edf0f7;border-radius:12px;padding:10px 12px}
-.drive-stat small{display:block;font-size:10px;color:#828ca0;margin-bottom:4px}
-.drive-stat b{display:block;font-size:13px;color:#20243a}
-.drive-migration-box{margin-top:14px;padding-top:14px;border-top:1px solid #edf0f7;display:grid;gap:11px}
-.drive-backup-check{display:flex;align-items:center;gap:9px;font-size:11.5px;color:#4f586d;cursor:pointer}
-.drive-backup-check input{width:16px;height:16px;accent-color:#5038ef}
-.drive-migration-progress{display:grid;gap:6px}
-.drive-migration-actions{display:flex;align-items:center;gap:8px;flex-wrap:wrap}
-.drive-failed-list{display:grid;gap:4px;background:#fff4f5;border:1px solid #f7d6da;border-radius:11px;padding:10px 12px;color:#9b2c39;font-size:11px}
-.drive-failed-list small{font-size:10.5px;line-height:1.4}
-@media(max-width:900px){
- .drive-stats{grid-template-columns:repeat(2,minmax(0,1fr))}
+/* ============================================================================
+   PEMBARUAN: Ikon & area warna 3D diperbesar, kotak gelap/tepi diperkecil
+   ============================================================================ */
+.vault-3d-icon{display:block;flex-shrink:0;transition:transform .22s ease,filter .22s ease;filter:drop-shadow(0 6px 10px rgba(15,23,42,.22))}
+.category-card:hover .cat-icon.cat-icon-3d .vault-3d-icon,.folder-tile:hover .vault-3d-icon,.file-tile:hover .vault-3d-icon{transform:translateY(-3px) scale(1.06)}
+
+.category-grid .category-card{
+  padding:8px 8px 12px;
+  min-height:0;
+  border-radius:18px;
+  gap:0;
 }
-@media(max-width:700px){
- .drive-panel{padding:14px;border-radius:15px;margin:14px 0 16px}
- .drive-panel-title h3{font-size:13.5px}
- .drive-panel-title p{font-size:10.5px}
- .drive-panel-actions,.drive-migration-actions{width:100%}
- .drive-panel-actions button,.drive-migration-actions button{flex:1;justify-content:center}
- .drive-stats{grid-template-columns:repeat(2,minmax(0,1fr));gap:8px}
- .drive-stat{padding:9px 10px}
- .drive-stat b{font-size:11.5px}
+.category-grid .category-card .cat-icon.cat-icon-3d{
+  width:100%;
+  height:106px;
+  border-radius:14px;
+  padding:6px;
+  margin-bottom:10px;
+  display:grid;
+  place-items:center;
+  border:1px solid rgba(255,255,255,.55);
+  box-shadow:inset 0 2px 10px rgba(255,255,255,.55),0 6px 16px rgba(17,24,39,.1);
+}
+.category-grid .category-card .cat-icon.cat-icon-3d .vault-3d-icon{
+  width:80px;
+  height:80px;
+}
+.category-grid .category-card h4,
+.category-grid .category-card p,
+.category-grid .category-card .card-foot{
+  padding-left:6px;
+  padding-right:6px;
+}
+.category-grid .category-card p{margin-bottom:8px}
+
+/* Latar warna 3D cerah & kaya di mode terang */
+.cat-icon.cat-icon-3d.pink{background:linear-gradient(145deg,#ffe4f1 0%,#ffc2df 55%,#ffa1ce 100%)}
+.cat-icon.cat-icon-3d.violet{background:linear-gradient(145deg,#f0e7ff 0%,#dac7ff 55%,#c4a5ff 100%)}
+.cat-icon.cat-icon-3d.blue{background:linear-gradient(145deg,#e4f0ff 0%,#bedaff 55%,#96c2ff 100%)}
+.cat-icon.cat-icon-3d.amber{background:linear-gradient(145deg,#fff5d6 0%,#ffe39a 55%,#ffcf62 100%)}
+.cat-icon.cat-icon-3d.green{background:linear-gradient(145deg,#ddfbf0 0%,#aaf1d8 55%,#74e3be 100%)}
+.cat-icon.cat-icon-3d.orange{background:linear-gradient(145deg,#ffecdf 0%,#ffd0b0 55%,#ffb280 100%)}
+.cat-icon.cat-icon-3d.purple{background:linear-gradient(145deg,#ece8ff 0%,#d1c8ff 55%,#b6a6ff 100%)}
+
+/* Mode gelap: kotak luar hitam/abu-abu dibuat tipis, warna 3D tetap hidup & menonjol */
+html[data-aman-theme=dark] .category-grid .category-card{
+  background:#182132!important;
+  border-color:#2c3952!important;
+  padding:7px 7px 11px!important;
+}
+html[data-aman-theme=dark] .category-grid .category-card .cat-icon.cat-icon-3d{
+  border:1px solid rgba(255,255,255,.18)!important;
+  box-shadow:inset 0 1px 0 rgba(255,255,255,.25),0 8px 18px rgba(0,0,0,.32)!important;
+}
+html[data-aman-theme=dark] .cat-icon.cat-icon-3d.pink{background:linear-gradient(145deg,#ec489938 0%,#db27775e 52%,#9d174d80 100%)!important}
+html[data-aman-theme=dark] .cat-icon.cat-icon-3d.violet{background:linear-gradient(145deg,#a78bfa38 0%,#7c3aed60 52%,#5b21b682 100%)!important}
+html[data-aman-theme=dark] .cat-icon.cat-icon-3d.blue{background:linear-gradient(145deg,#60a5fa38 0%,#2563eb5e 52%,#1d4ed880 100%)!important}
+html[data-aman-theme=dark] .cat-icon.cat-icon-3d.amber{background:linear-gradient(145deg,#fbbf243d 0%,#d9770661 52%,#b4530982 100%)!important}
+html[data-aman-theme=dark] .cat-icon.cat-icon-3d.green{background:linear-gradient(145deg,#34d39938 0%,#0596695e 52%,#065f4682 100%)!important}
+html[data-aman-theme=dark] .cat-icon.cat-icon-3d.orange{background:linear-gradient(145deg,#fb923c3d 0%,#ea580c61 52%,#9a341282 100%)!important}
+html[data-aman-theme=dark] .cat-icon.cat-icon-3d.purple{background:linear-gradient(145deg,#818cf83d 0%,#4f46e561 52%,#3730a382 100%)!important}
+
+/* List kategori: ikon 3D lebih besar, bingkai ringkas */
+.category-list .category-card{grid-template-columns:62px minmax(0,1fr) auto;padding:8px 12px 8px 8px}
+.category-list .category-card .cat-icon.cat-icon-3d{width:58px;height:58px;padding:3px;border-radius:14px}
+.category-list .category-card .cat-icon.cat-icon-3d .vault-3d-icon{width:50px;height:50px}
+
+/* Kartu file & folder explorer: kotak luar minimal, thumbnail & ikon 3D besar */
+.explorer-grid{grid-template-columns:repeat(auto-fill,minmax(150px,1fr));gap:10px}
+.folder-tile,.file-tile{padding:7px 7px 9px!important;min-height:0!important;border-radius:16px!important;gap:7px!important}
+.folder-open{width:100%;align-items:center!important;text-align:center!important;gap:5px!important;padding:0!important}
+.folder-open .vault-3d-icon{width:70px;height:70px}
+.folder-tile .folder-open>svg.vault-3d-icon{width:70px;height:70px}
+.folder-open b,.folder-open small{padding:0 4px}
+.file-tile .private-thumbnail{height:112px!important;border-radius:11px!important}
+.file-tile .file-type.file-type-3d{
+  width:100%!important;
+  height:102px!important;
+  margin:0!important;
+  padding:6px!important;
+  border-radius:12px!important;
+  background:linear-gradient(145deg,#f3f4ff,#e6e9fb)!important;
+  display:grid!important;
+  place-items:center!important;
+}
+.file-tile .file-type.file-type-3d .vault-3d-icon{width:74px!important;height:74px!important}
+.file-tile .file-info{padding:0 4px}
+.file-tile .file-info b{min-height:0!important;padding-right:22px}
+.file-row .file-type.file-type-3d{width:48px!important;height:48px!important;padding:2px!important;flex-shrink:0}
+.file-row .file-type.file-type-3d .vault-3d-icon{width:44px!important;height:44px!important}
+
+html[data-aman-theme=dark] .folder-tile,
+html[data-aman-theme=dark] .file-tile{
+  background:#182132!important;
+  border-color:#2c3952!important;
+}
+html[data-aman-theme=dark] .file-tile .file-type.file-type-3d{
+  background:linear-gradient(145deg,#253252,#1f2a46)!important;
 }
 
-/* Modal Upload Banyak File dengan penandaan massal (checkbox) */
-.dashboard-head-actions{display:flex;align-items:center;gap:8px;flex-wrap:wrap}
-.sr-only-input{position:fixed;width:1px;height:1px;padding:0;margin:-1px;overflow:hidden;clip:rect(0,0,0,0);white-space:nowrap;border:0;opacity:0;pointer-events:none}
-.modal.upload-modal{width:min(100%,540px);max-height:min(88vh,720px);padding:24px;display:flex;flex-direction:column;gap:12px}
-.upload-modal h3{margin:0;padding-right:34px;font-size:18px}
-.upload-target-badge{background:#f5f6fb;border:1px solid #e7eaf3;border-radius:11px;padding:8px 12px;font-size:11.5px;color:#5f697d;overflow-wrap:anywhere}
-.upload-target-badge b{color:#2c334a}
-.upload-picker-zone{border:1.5px dashed #cfd5ea;background:#f8f9fe;border-radius:16px;padding:14px;transition:border-color .16s,background .16s}
-.upload-picker-zone.is-dragging{border-color:#5038ef;background:#f0edff}
-.upload-picker-actions{display:grid;grid-template-columns:1fr 1fr;gap:10px}
-.upload-picker-btn{display:flex;align-items:center;gap:10px;padding:13px 12px;border-radius:13px;background:#ffffff;border:1px solid #dfe3f2;color:#2c334a;cursor:pointer;text-align:left;box-shadow:0 2px 8px rgba(26,33,66,.05);transition:transform .14s,border-color .14s,box-shadow .14s}
-.upload-picker-btn:hover{border-color:#5038ef;transform:translateY(-1px);box-shadow:0 5px 14px rgba(80,56,239,.12)}
-.upload-picker-btn.is-media{background:linear-gradient(135deg,#6150ec,#4b38d2);border-color:transparent;color:#ffffff}
-.upload-picker-btn svg{flex-shrink:0}
-.upload-picker-btn span{display:grid;gap:2px;min-width:0}
-.upload-picker-btn b{font-size:12px;line-height:1.2;color:inherit}
-.upload-picker-btn small{font-size:10px;opacity:.82;line-height:1.25;color:inherit}
-.upload-drop-hint{margin:10px 0 0;font-size:10.5px;color:#7e879b;text-align:center;line-height:1.45}
-.upload-stage-bar{display:flex;align-items:center;justify-content:space-between;gap:8px;padding:2px 2px 0;font-size:11px;color:#6c758a;flex-wrap:wrap}
-.upload-stage-toggle-all{display:inline-flex;align-items:center;gap:6px;border:0;background:transparent;color:#5038ef;padding:4px 2px;font-size:11.5px;font-weight:700}
-.upload-stage-toggle-all:disabled{opacity:.5;cursor:not-allowed}
-.upload-stage-bar b{font-size:11.5px}
-.upload-stage-bar>span{margin-right:auto;font-weight:600}
-.upload-stage-clear{border:0;background:transparent;color:#c43c50;font-size:11px;font-weight:700;padding:4px 6px}
-.upload-stage-list{display:grid;gap:7px;max-height:260px;overflow:auto;padding:2px 2px 4px;overscroll-behavior:contain}
-.upload-stage-item{display:flex;align-items:center;gap:10px;padding:8px 10px;border-radius:12px;border:1px solid #e7eaf3;background:#f8f9fd;cursor:pointer;transition:background .14s,border-color .14s}
-.upload-stage-item.is-checked{background:#f2f0ff;border-color:#c6bdfc}
-.upload-stage-item.is-too-large{opacity:.68;cursor:not-allowed;border-color:#f4caca;background:#fff4f5}
-.upload-stage-check{display:grid;place-items:center;color:#5038ef;flex-shrink:0}
-.upload-stage-item.is-too-large .upload-stage-check{color:#c43c50}
-.upload-stage-thumb{width:36px;height:36px;border-radius:9px;object-fit:cover;flex-shrink:0;background:#eceef5}
-.upload-stage-icon{width:36px;height:36px;display:grid;place-items:center;flex-shrink:0}
-.upload-stage-info{flex:1;min-width:0}
-.upload-stage-info b{display:block;font-size:11.5px;color:#20243a;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
-.upload-stage-info small{display:block;font-size:10px;color:#7e879b;margin-top:2px}
-.upload-stage-item.is-too-large .upload-stage-info small{color:#b91c1c}
-.upload-stage-remove{width:27px;height:27px;flex-shrink:0;border:0;border-radius:8px;background:#eceff6;color:#6c758a;display:grid;place-items:center}
-.upload-stage-remove:hover{background:#fee2e2;color:#b91c1c}
-.modal .upload-submit-btn{margin-top:4px;letter-spacing:1.2px;padding:15px 18px}
+/* ============================================================================
+   MULTI-SELECT UPLOAD (GALERI HP + CHECKBOX)
+   ============================================================================ */
+.upload-dropzone-group{display:grid;grid-template-columns:1fr 1fr;gap:10px}
+.upload-dropzone-gallery{
+  background:linear-gradient(145deg,#f3f0ff,#fce7f3)!important;
+  border-color:#c4b5fd!important;
+}
+.upload-dropzone-gallery svg{color:#7c3aed!important}
+.upload-add-group{display:flex;align-items:center;gap:7px;flex-wrap:wrap}
+.upload-check-btn{
+  width:24px;
+  height:24px;
+  flex:0 0 24px;
+  border-radius:8px;
+  border:2px solid #cbd5e1;
+  background:#fff;
+  color:#fff;
+  display:grid;
+  place-items:center;
+  padding:0;
+}
+.upload-check-btn.is-checked{
+  background:#5038ef;
+  border-color:#5038ef;
+}
+.upload-queue-row.is-unchecked{opacity:.58}
+.summary-toggle-all{
+  margin-left:auto;
+  border:1px solid #d7d2ff;
+  background:#f4f2ff;
+  color:#5038ef;
+  border-radius:8px;
+  padding:4px 9px;
+  font-size:10.5px;
+  font-weight:700;
+}
+.upload-btn:disabled{opacity:.5;cursor:not-allowed}
+html[data-aman-theme=dark] .upload-dropzone-gallery{
+  background:linear-gradient(145deg,#2c2454,#3c2240)!important;
+  border-color:#6d5cb8!important;
+}
+html[data-aman-theme=dark] .upload-check-btn{background:#1b2436;border-color:#4b5b78}
+html[data-aman-theme=dark] .upload-check-btn.is-checked{background:#6d56f7;border-color:#6d56f7}
+html[data-aman-theme=dark] .summary-toggle-all{background:#342c66;border-color:#54489d;color:#ddd8ff}
+
+/* ============================================================================
+   MULTI-SELECT HAPUS (TEKAN LAMA -> TANDAI BANYAK)
+   ============================================================================ */
+.select-mode-btn{flex-shrink:0;padding:8px 11px;font-size:11px;min-height:36px}
+.select-mode-btn.is-active{background:#5038ef!important;color:#fff!important}
+.file-entry{position:relative}
+.file-entry.is-selecting{cursor:pointer}
+.file-entry.is-selected{
+  border-color:#634df2!important;
+  box-shadow:0 0 0 2px #634df255,0 8px 18px rgba(80,56,239,.18)!important;
+}
+html[data-aman-theme=dark] .file-entry.is-selected{
+  border-color:#8f7cff!important;
+  box-shadow:0 0 0 2px #8f7cff66,0 8px 20px rgba(0,0,0,.4)!important;
+  background:#222d4a!important;
+}
+.select-badge{
+  position:absolute;
+  top:10px;
+  right:10px;
+  z-index:3;
+  width:25px;
+  height:25px;
+  border-radius:50%;
+  border:2px solid #fff;
+  background:rgba(15,23,42,.48);
+  color:#fff;
+  display:grid;
+  place-items:center;
+  box-shadow:0 2px 8px rgba(0,0,0,.28);
+  transition:background .15s,transform .15s;
+}
+.select-badge.is-checked{
+  background:#5038ef;
+  border-color:#fff;
+  transform:scale(1.06);
+}
+.file-row .select-badge{
+  position:static;
+  flex-shrink:0;
+  width:24px;
+  height:24px;
+  border-color:#cbd5e1;
+  background:#fff;
+}
+.file-row .select-badge.is-checked{
+  background:#5038ef;
+  border-color:#5038ef;
+}
+.item-more-btn{
+  position:absolute;
+  right:7px;
+  bottom:8px;
+  width:26px;
+  height:26px;
+  border:0;
+  border-radius:8px;
+  background:transparent;
+  color:#8490a6;
+  display:grid;
+  place-items:center;
+  padding:0;
+}
+.item-more-btn:hover{background:#efedff;color:#5038ef}
+.file-row .item-more-btn{position:static;flex-shrink:0;width:30px;height:30px}
+html[data-aman-theme=dark] .item-more-btn:hover{background:#2d3a54;color:#e0dcff}
+
+.selection-bar{
+  position:fixed;
+  left:50%;
+  bottom:calc(18px + env(safe-area-inset-bottom));
+  transform:translateX(-50%);
+  z-index:45;
+  display:flex;
+  align-items:center;
+  gap:8px;
+  padding:10px 12px;
+  max-width:min(96vw,620px);
+  border-radius:16px;
+  background:#1c2240;
+  color:#fff;
+  box-shadow:0 18px 42px rgba(10,14,32,.36);
+  border:1px solid rgba(255,255,255,.12);
+}
+.selection-bar-info{display:flex;align-items:baseline;gap:5px;padding:0 6px;white-space:nowrap}
+.selection-bar-info b{font-size:15px;font-variant-numeric:tabular-nums}
+.selection-bar-info span{font-size:11px;color:#cbd5e1}
+.selection-bar-btn{
+  display:inline-flex;
+  align-items:center;
+  gap:5px;
+  border:1px solid rgba(255,255,255,.18);
+  background:rgba(255,255,255,.1);
+  color:#fff;
+  border-radius:10px;
+  padding:8px 11px;
+  font-size:11.5px;
+  font-weight:700;
+  white-space:nowrap;
+}
+.selection-bar-btn.is-danger{
+  background:#dc2626;
+  border-color:#ef4444;
+  color:#fff;
+}
+.selection-bar-btn:disabled{opacity:.48;cursor:not-allowed}
+.selection-bar-close{
+  border:0;
+  background:rgba(255,255,255,.12);
+  color:#e2e8f0;
+  width:32px;
+  height:32px;
+  border-radius:10px;
+  display:grid;
+  place-items:center;
+  flex-shrink:0;
+}
+
 @media(max-width:700px){
- .dashboard-head-actions{gap:6px}
- .dashboard-head-actions .upload-btn,.dashboard-head-actions .secondary-btn{padding:8px 10px;font-size:10px;min-height:36px}
- .modal.upload-modal{padding:20px 16px;border-radius:20px;max-height:90vh;gap:10px}
- .upload-picker-actions{grid-template-columns:1fr;gap:8px}
- .upload-picker-btn{padding:12px}
- .upload-stage-list{max-height:230px}
- .upload-stage-item{padding:8px}
+  .category-grid{gap:9px}
+  .category-grid .category-card{padding:6px 6px 10px}
+  .category-grid .category-card .cat-icon.cat-icon-3d{height:92px;padding:4px;margin-bottom:8px;border-radius:13px}
+  .category-grid .category-card .cat-icon.cat-icon-3d .vault-3d-icon{width:70px;height:70px}
+  .category-list .category-card{grid-template-columns:52px minmax(0,1fr) auto;padding:7px 10px 7px 7px}
+  .category-list .category-card .cat-icon.cat-icon-3d{width:48px;height:48px}
+  .category-list .category-card .cat-icon.cat-icon-3d .vault-3d-icon{width:42px;height:42px}
+  .explorer-grid{grid-template-columns:repeat(2,minmax(0,1fr));gap:8px}
+  .file-tile .private-thumbnail{height:106px!important}
+  .file-tile .file-type.file-type-3d{height:92px!important}
+  .file-tile .file-type.file-type-3d .vault-3d-icon{width:66px!important;height:66px!important}
+  .folder-open .vault-3d-icon,.folder-tile .folder-open>svg.vault-3d-icon{width:62px;height:62px}
+  .explorer-toolbar .toolbar{grid-template-columns:repeat(2,minmax(0,1fr))!important}
+  .explorer-toolbar .view-toggle{grid-column:span 2;justify-content:center}
+  .upload-dropzone-group{grid-template-columns:1fr}
+  .upload-add-group{width:100%}
+  .upload-add-group .upload-add-more{flex:1;justify-content:center}
+  .selection-bar{width:calc(100vw - 18px);max-width:none;gap:6px;padding:8px 9px;flex-wrap:wrap;justify-content:center}
+  .selection-bar-btn{padding:8px 9px;font-size:11px}
 }
 
 

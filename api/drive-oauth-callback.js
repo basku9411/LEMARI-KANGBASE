@@ -46,7 +46,11 @@ function renderCallbackHtml(statusCode, payload, message) {
         }
       } catch (e) {}
       if (data && data.type === 'AMAN_DRIVE_OAUTH_SUCCESS') {
-        setTimeout(function () { window.location.href = '/'; }, 1200);
+        var nextUrl = '/?drive_oauth=success' + (data.email ? '&email=' + encodeURIComponent(data.email) : '');
+        setTimeout(function () { window.location.replace(nextUrl); }, 500);
+      } else if (data && data.type === 'AMAN_DRIVE_OAUTH_ERROR') {
+        var errUrl = '/?drive_oauth=error&error=' + encodeURIComponent(data.error || 'Gagal menghubungkan Google Drive.');
+        setTimeout(function () { window.location.replace(errUrl); }, 1400);
       }
     })();
   </script>
@@ -202,6 +206,8 @@ export default async function handler(req, res) {
       await db.doc(`users/${stateData.uid}/private/googleDrive`).set({
         email: driveEmail,
         driveFolderId,
+        needsReconnect: false,
+        reconnectReason: admin.firestore.FieldValue.delete(),
         updatedAt: admin.firestore.FieldValue.serverTimestamp(),
       }, { merge: true });
     }

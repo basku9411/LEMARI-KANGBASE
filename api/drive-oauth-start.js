@@ -1,7 +1,12 @@
 import crypto from 'node:crypto';
 import { requireUser, sendError } from '../lib/server.js';
 import { sha256Hex } from '../lib/crypto.js';
-import { GOOGLE_DRIVE_SCOPES, getGoogleOAuthConfig, isDriveOAuthConfigured } from '../lib/googleDrive.js';
+import {
+  GOOGLE_DRIVE_SCOPES,
+  getGoogleOAuthConfig,
+  getStoredDriveConnection,
+  isDriveOAuthConfigured,
+} from '../lib/googleDrive.js';
 
 export default async function handler(req, res) {
   if (req.method !== 'POST') return res.status(405).json({ error: 'Metode tidak diizinkan.' });
@@ -13,6 +18,13 @@ export default async function handler(req, res) {
         error: 'Konfigurasi Google OAuth atau kunci enkripsi (GOOGLE_CLIENT_ID, GOOGLE_CLIENT_SECRET, DRIVE_TOKEN_ENCRYPTION_KEY) belum diatur di server.',
       });
     }
+
+    const existingConn = await getStoredDriveConnection(db, uid);
+    const needsConsent = Boolean(
+      !existingConn?.encryptedRefreshToken ||
+      existingConn?.needsReconnect ||
+      req.body?.forceConsent
+    );
 
     const { clientId, redirectUri } = getGoogleOAuthConfig(req);
     const state = crypto.randomBytes(24).toString('base64url');
@@ -46,7 +58,9 @@ export default async function handler(req, res) {
     authUrl.searchParams.set('response_type', 'code');
     authUrl.searchParams.set('scope', GOOGLE_DRIVE_SCOPES.join(' '));
     authUrl.searchParams.set('access_type', 'offline');
-    authUrl.searchParams.set('prompt', 'consent');
+    if (needsConsent) {
+      authUrl.searchParams.set('prompt', 'consent');
+    }
     authUrl.searchParams.set('include_granted_scopes', 'true');
     authUrl.searchParams.set('state', state);
     authUrl.searchParams.set('code_challenge', codeChallenge);

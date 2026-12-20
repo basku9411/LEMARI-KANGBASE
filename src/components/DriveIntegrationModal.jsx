@@ -80,40 +80,64 @@ export function DriveIntegrationModal({
           </button>
         </div>
 
-        <div className={`drive-status-banner ${driveStatus.connected ? 'is-connected' : 'is-disconnected'}`}>
+        <div className={`drive-status-banner ${driveStatus.needsReconnect ? 'is-reconnect' : driveStatus.connected ? 'is-connected' : 'is-disconnected'}`}>
           <div className="drive-status-icon">
-            {driveStatus.connected ? <HardDrive size={22} /> : <Cloud size={22} />}
+            {driveStatus.needsReconnect ? <AlertCircle size={22} /> : driveStatus.connected ? <HardDrive size={22} /> : <Cloud size={22} />}
           </div>
           <div className="drive-status-text">
             <b>
-              {driveStatus.connected
-                ? `Terhubung: ${driveStatus.email || 'Google Drive Pribadi'}`
-                : 'Google Drive Belum Terhubung'}
+              {driveStatus.needsReconnect
+                ? `Koneksi Google Drive Perlu Diperbarui${driveStatus.email ? ` (${driveStatus.email})` : ''}`
+                : driveStatus.connected
+                  ? `Terhubung: ${driveStatus.email || 'Google Drive Pribadi'}`
+                  : 'Google Drive Belum Terhubung'}
             </b>
             <small>
-              {driveStatus.connected
-                ? 'Unggahan baru otomatis masuk ke folder AMAN AJA di Google Drive Anda dengan kompresi lossless & SHA-256.'
-                : driveStatus.configured === false
-                  ? 'Variabel GOOGLE_CLIENT_ID / GOOGLE_CLIENT_SECRET / DRIVE_TOKEN_ENCRYPTION_KEY belum diatur di server.'
-                  : 'Unggahan saat ini masih memakai Cloudinary sampai Anda menghubungkan Google Drive.'}
+              {driveStatus.needsReconnect
+                ? `Token Google Drive dicabut atau kedaluwarsa${driveStatus.reconnectReason ? ` (${driveStatus.reconnectReason})` : ''}. Hubungkan kembali agar unggahan & file Drive tetap aktif.`
+                : driveStatus.connected
+                  ? 'Unggahan baru otomatis masuk ke folder AMAN AJA di Google Drive Anda dengan kompresi lossless & SHA-256.'
+                  : driveStatus.configured === false
+                    ? 'Variabel GOOGLE_CLIENT_ID / GOOGLE_CLIENT_SECRET / DRIVE_TOKEN_ENCRYPTION_KEY belum diatur di server.'
+                    : 'Unggahan saat ini masih memakai Cloudinary sampai Anda menghubungkan Google Drive.'}
             </small>
           </div>
           <div className="drive-status-actions">
-            {driveStatus.connected ? (
+            {driveStatus.needsReconnect ? (
+              <div className="drive-action-pair">
+                <button
+                  type="button"
+                  className="upload-btn"
+                  disabled={driveBusy || isRunning}
+                  onClick={() => onConnectDrive(true)}
+                >
+                  {driveBusy ? <Loader2 size={15} className="spin" /> : <HardDrive size={15} />}
+                  <span>Hubungkan Kembali</span>
+                </button>
+                <button
+                  type="button"
+                  className="queue-danger-btn"
+                  disabled={driveBusy || isRunning}
+                  onClick={onDisconnectDrive}
+                >
+                  <Link2Off size={15} /> Putuskan Koneksi
+                </button>
+              </div>
+            ) : driveStatus.connected ? (
               <button
                 type="button"
                 className="queue-danger-btn"
                 disabled={driveBusy || isRunning}
                 onClick={onDisconnectDrive}
               >
-                <Link2Off size={15} /> Putuskan
+                <Link2Off size={15} /> Putuskan Koneksi
               </button>
             ) : (
               <button
                 type="button"
                 className="upload-btn"
                 disabled={driveBusy}
-                onClick={onConnectDrive}
+                onClick={() => onConnectDrive(false)}
               >
                 {driveBusy ? <Loader2 size={15} className="spin" /> : <HardDrive size={15} />}
                 <span>Hubungkan Google Drive</span>
@@ -152,7 +176,7 @@ export function DriveIntegrationModal({
           </span>
         </div>
 
-        {driveStatus.connected && (
+        {driveStatus.connected && !driveStatus.needsReconnect && (
           <div className="drive-migration-controls">
             {!isRunning ? (
               <>
