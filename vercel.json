@@ -1,0 +1,12 @@
+{
+  "rewrites": [
+    {
+      "source": "/api/drive-auth",
+      "destination": "/api/drive-oauth-start"
+    },
+    {
+      "source": "/api/drive-callback",
+      "destination": "/api/drive-oauth-callback"
+    }
+  ]
+}
