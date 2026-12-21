@@ -13,6 +13,7 @@ import {
   Square,
 } from 'lucide-react';
 import { Vault3DIcon, resolveIconKind } from './VaultIcons3D';
+import { extractFileList } from '../utils/vaultNavigation';
 
 function formatBytes(bytes) {
   if (!bytes || bytes < 1024) return `${bytes || 0} B`;
@@ -92,7 +93,7 @@ export function MultiUploadModal({
   function handleDrop(e) {
     e.preventDefault();
     if (isUploading) return;
-    const dropped = Array.from(e.dataTransfer?.files || []);
+    const dropped = extractFileList(e.dataTransfer?.files);
     if (dropped.length && onDropFiles) {
       onDropFiles(dropped);
     }
@@ -173,13 +174,13 @@ export function MultiUploadModal({
                 <Images size={32} />
                 <b>Pilih Banyak dari Galeri HP</b>
                 <span>Tandai beberapa foto &amp; video sekaligus dari galeri</span>
-                <input type="file" accept="image/*,video/*" multiple onChange={onAddFiles} />
+                <input type="file" accept="image/*,video/*" multiple aria-label="Pilih banyak foto atau video dari galeri" onChange={onAddFiles} />
               </label>
               <label className="upload-dropzone">
                 <UploadCloud size={32} />
                 <b>Pilih Banyak File Lain</b>
                 <span>PDF, dokumen, ZIP, dan file lainnya (maks. 100 MB per file)</span>
-                <input type="file" multiple onChange={onAddFiles} />
+                <input type="file" multiple aria-label="Pilih banyak file dari penyimpanan" onChange={onAddFiles} />
               </label>
             </div>
           ) : (
@@ -301,11 +302,11 @@ export function MultiUploadModal({
           <div className="upload-picker-pair">
             <label className={`secondary-btn upload-add-more ${isUploading ? 'is-busy' : ''}`}>
               <Images size={16} /> Galeri
-              <input type="file" accept="image/*,video/*" multiple disabled={isUploading} onChange={onAddFiles} />
+              <input type="file" accept="image/*,video/*" multiple disabled={isUploading} aria-label="Tambah banyak foto atau video dari galeri" onChange={onAddFiles} />
             </label>
             <label className={`secondary-btn upload-add-more ${isUploading ? 'is-busy' : ''}`}>
               <Plus size={16} /> Pilih Banyak File
-              <input type="file" multiple disabled={isUploading} onChange={onAddFiles} />
+              <input type="file" multiple disabled={isUploading} aria-label="Tambah banyak file dari penyimpanan" onChange={onAddFiles} />
             </label>
           </div>
 

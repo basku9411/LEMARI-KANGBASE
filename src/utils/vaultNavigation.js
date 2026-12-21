@@ -414,9 +414,13 @@ export function resolveStartupNavPlan({
         .slice(0, storedHistory.step + 1)
         .map((item) => getPersistedNavEntry(item));
     } else {
-      const matchIdx = storedHistory.stack.findIndex((item) =>
-        isSameNavEntry(getPersistedNavEntry(item), initial)
-      );
+      let matchIdx = -1;
+      for (let i = storedHistory.stack.length - 1; i >= 0; i--) {
+        if (isSameNavEntry(getPersistedNavEntry(storedHistory.stack[i]), initial)) {
+          matchIdx = i;
+          break;
+        }
+      }
       if (matchIdx >= 0) {
         seedStack = storedHistory.stack
           .slice(0, matchIdx + 1)
@@ -486,6 +490,38 @@ export function shouldHandleBackspaceKey(event, activeElement = null) {
   return true;
 }
 
+const GENERIC_MOBILE_FILE_NAME_RE = /^(image|img|photo|picture|pic|video|vid|movie|file|document|doc|download|untitled|blob|media)(\s*[-_()]*\d*)?(\.[a-z0-9]{1,6})?$/i;
+
+function isAmbiguousFileMetadata(file) {
+  const name = String(file?.name || '').trim();
+  const size = Number(file?.size || 0);
+  const lastModified = Number(file?.lastModified || 0);
+  if (!name || !Number.isFinite(size) || size <= 0) return true;
+  if (GENERIC_MOBILE_FILE_NAME_RE.test(name) && (!Number.isFinite(lastModified) || lastModified <= 0)) {
+    return true;
+  }
+  return false;
+}
+
+export function extractFileList(rawFiles) {
+  if (!rawFiles) return [];
+  const out = [];
+  const len = Number(rawFiles.length || 0);
+  if (len > 0) {
+    for (let i = 0; i < len; i++) {
+      const f = rawFiles[i];
+      if (f) out.push(f);
+    }
+    return out;
+  }
+  if (typeof rawFiles[Symbol.iterator] === 'function') {
+    for (const f of rawFiles) {
+      if (f) out.push(f);
+    }
+  }
+  return out;
+}
+
 export function fileIdentityKey(file, folderId = null) {
   const name = String(file?.name || '').trim();
   const size = Number(file?.size || 0);
@@ -501,33 +537,56 @@ export function filterDuplicateUploadFiles(rawFiles, existingQueue = [], existin
   for (const q of existingQueue) {
     if (!q || (q.status !== 'queued' && q.status !== 'uploading' && q.status !== 'saving')) continue;
     if ((q.folderId || null) !== targetFolderId) continue;
-    activeQueueKeys.add(fileIdentityKey(q.file || q, targetFolderId));
-    activeQueueNameSize.add(`${targetFolderId || 'root'}::${String(q.name || '').trim()}::${Number(q.size || 0)}`);
+    const source = q.file || q;
+    if (isAmbiguousFileMetadata(source)) continue;
+    activeQueueKeys.add(fileIdentityKey(source, targetFolderId));
+    const qName = String(q.name || '').trim();
+    const qSize = Number(q.size || 0);
+    if (qName && qSize > 0 && !GENERIC_MOBILE_FILE_NAME_RE.test(qName)) {
+      activeQueueNameSize.add(`${targetFolderId || 'root'}::${qName}::${qSize}`);
+    }
   }
 
   const vaultNameSize = new Set();
   for (const item of existingVaultItems) {
     if (!item) continue;
     if ((item.folderId || null) !== targetFolderId) continue;
-    if (!item.name) continue;
-    vaultNameSize.add(`${targetFolderId || 'root'}::${String(item.name).trim()}::${Number(item.size || 0)}`);
+    const iName = String(item.name || '').trim();
+    const iSize = Number(item.size || 0);
+    if (!iName || iSize <= 0 || GENERIC_MOBILE_FILE_NAME_RE.test(iName)) continue;
+    vaultNameSize.add(`${targetFolderId || 'root'}::${iName}::${iSize}`);
   }
 
-  const batchKeys = new Set();
+  const seenRefs = new Set();
   const accepted = [];
   let skippedDuplicate = 0;
 
-  for (const file of rawFiles || []) {
+  for (const file of extractFileList(rawFiles)) {
     if (!file) continue;
-    const key = fileIdentityKey(file, targetFolderId);
-    const nameSizeKey = `${targetFolderId || 'root'}::${String(file.name || '').trim()}::${Number(file.size || 0)}`;
-
-    if (batchKeys.has(key) || activeQueueKeys.has(key) || activeQueueNameSize.has(nameSizeKey) || vaultNameSize.has(nameSizeKey)) {
+    // Skip accidental duplicate reference to the exact same File instance in one call.
+    if (typeof file === 'object' && seenRefs.has(file)) {
       skippedDuplicate++;
       continue;
     }
 
-    batchKeys.add(key);
+    const ambiguous = isAmbiguousFileMetadata(file);
+    const fName = String(file.name || '').trim();
+    const fSize = Number(file.size || 0);
+    const isGenericName = GENERIC_MOBILE_FILE_NAME_RE.test(fName);
+
+    if (!ambiguous) {
+      const key = fileIdentityKey(file, targetFolderId);
+      const nameSizeKey = `${targetFolderId || 'root'}::${fName}::${fSize}`;
+      const matchesExistingQueue = activeQueueKeys.has(key) || (!isGenericName && activeQueueNameSize.has(nameSizeKey));
+      const matchesVault = !isGenericName && vaultNameSize.has(nameSizeKey);
+
+      if (matchesExistingQueue || matchesVault) {
+        skippedDuplicate++;
+        continue;
+      }
+    }
+
+    if (typeof file === 'object') seenRefs.add(file);
     accepted.push(file);
   }
 

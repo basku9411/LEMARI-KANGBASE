@@ -1004,3 +1004,351 @@ html[data-aman-theme=dark] .file-entry.is-selected{
     gap:7px;
   }
 }
+
+/* 6. Kartu kategori, folder, dan file ringkas: hapus area bawah yang lebar,
+ *    letakkan nama langsung di atas ikon/thumbnail */
+.app-shell,
+.main,
+.content{
+  max-width:100%;
+  overflow-x:hidden;
+}
+.section-head{
+  flex-wrap:wrap;
+  gap:10px;
+}
+
+.cat-count-badge{
+  display:none;
+}
+.category-grid{
+  min-width:0;
+}
+.category-grid .category-card,
+html[data-aman-theme=dark] .category-grid .category-card{
+  position:relative!important;
+  min-width:0;
+  padding:0!important;
+  border:0!important;
+  background:transparent!important;
+  box-shadow:none!important;
+  border-radius:18px!important;
+  overflow:hidden!important;
+}
+.category-grid .folder-category-open{
+  position:relative;
+  display:block;
+  width:100%;
+  height:100%;
+  padding:0;
+  border:0;
+  background:transparent;
+}
+.category-grid .cat-icon.cat-icon-3d{
+  width:100%!important;
+  height:142px!important;
+  margin:0!important;
+  padding:10px 10px 32px!important;
+  border-radius:18px!important;
+  position:relative!important;
+  display:grid!important;
+  place-items:center!important;
+  overflow:hidden!important;
+}
+.category-grid .cat-icon.cat-icon-3d::after{
+  content:"";
+  position:absolute;
+  inset:0;
+  pointer-events:none;
+  background:linear-gradient(to top,rgba(15,23,42,.68) 0%,rgba(15,23,42,.24) 40%,rgba(15,23,42,0) 70%);
+  z-index:1;
+}
+.category-grid .cat-icon.cat-icon-3d .vault-3d-icon{
+  position:relative;
+  z-index:0;
+  width:88px!important;
+  height:88px!important;
+}
+.category-grid .cat-count-badge{
+  display:inline-flex;
+  align-items:center;
+  justify-content:center;
+  position:absolute;
+  top:9px;
+  right:9px;
+  z-index:2;
+  min-width:24px;
+  height:22px;
+  padding:0 7px;
+  border-radius:999px;
+  background:rgba(15,23,42,.42);
+  border:1px solid rgba(255,255,255,.28);
+  backdrop-filter:blur(6px);
+  color:#fff;
+  font-size:11px;
+  font-weight:800;
+  line-height:1;
+}
+.category-grid .category-card h4,
+.category-grid .folder-category-open h4{
+  position:absolute!important;
+  left:10px!important;
+  right:10px!important;
+  bottom:9px!important;
+  z-index:2!important;
+  width:auto!important;
+  padding:0!important;
+  margin:0!important;
+  color:#fff!important;
+  font-size:13px!important;
+  font-weight:800!important;
+  line-height:1.2!important;
+  text-align:left;
+  text-shadow:0 1px 6px rgba(15,23,42,.72);
+  display:-webkit-box;
+  -webkit-line-clamp:2;
+  -webkit-box-orient:vertical;
+  overflow:hidden;
+  white-space:normal;
+}
+.category-grid .category-card p,
+.category-grid .category-card .card-foot,
+.category-grid .folder-category-open p,
+.category-grid .folder-category-open .card-foot{
+  display:none!important;
+}
+.category-grid .folder-category-card .folder-delete{
+  top:8px!important;
+  right:8px!important;
+  z-index:3!important;
+  width:28px!important;
+  height:28px!important;
+}
+
+/* Explorer grid: kartu file & folder ringkas tanpa teks ukuran / petunjuk di bawah */
+.explorer-grid .file-tile,
+html[data-aman-theme=dark] .explorer-grid .file-tile{
+  position:relative!important;
+  padding:0!important;
+  border:0!important;
+  min-height:0!important;
+  gap:0!important;
+  border-radius:15px!important;
+  overflow:hidden!important;
+  background:#1e293b!important;
+  box-shadow:0 4px 14px rgba(15,23,42,.14)!important;
+}
+.explorer-grid .file-tile .private-thumbnail{
+  display:block;
+  width:100%!important;
+  height:132px!important;
+  object-fit:cover!important;
+  border-radius:15px!important;
+}
+.explorer-grid .file-tile .file-type.file-type-3d{
+  width:100%!important;
+  height:132px!important;
+  border-radius:15px!important;
+  margin:0!important;
+  padding-bottom:24px;
+  display:grid;
+  place-items:center;
+  background:linear-gradient(145deg,#6366f1 0%,#4f46e5 52%,#3730a3 100%)!important;
+}
+html[data-aman-theme=dark] .explorer-grid .file-tile .file-type.file-type-3d{
+  background:linear-gradient(145deg,#3b4f78 0%,#24334e 58%,#162033 100%)!important;
+}
+.explorer-grid .file-tile .file-type.file-type-3d .vault-3d-icon{
+  width:64px!important;
+  height:64px!important;
+  filter:drop-shadow(0 8px 14px rgba(15,23,42,.3));
+}
+.explorer-grid .file-tile .file-info{
+  position:absolute!important;
+  left:0!important;
+  right:0!important;
+  bottom:0!important;
+  z-index:2!important;
+  width:100%!important;
+  padding:22px 8px 7px!important;
+  background:linear-gradient(to top,rgba(15,23,42,.86) 0%,rgba(15,23,42,.48) 55%,rgba(15,23,42,0) 100%)!important;
+  pointer-events:none;
+}
+.explorer-grid .file-tile .file-info b{
+  display:-webkit-box!important;
+  -webkit-line-clamp:1!important;
+  -webkit-box-orient:vertical!important;
+  overflow:hidden!important;
+  text-overflow:ellipsis!important;
+  white-space:normal!important;
+  min-height:0!important;
+  margin:0!important;
+  color:#fff!important;
+  font-size:11.5px!important;
+  font-weight:700!important;
+  line-height:1.25!important;
+  text-shadow:0 1px 4px rgba(0,0,0,.65);
+}
+.explorer-grid .file-tile .file-info small,
+.explorer-grid .file-tile .longpress-hint{
+  display:none!important;
+}
+.explorer-grid .file-tile.is-selected{
+  box-shadow:0 0 0 3px #6366f1!important;
+}
+html[data-aman-theme=dark] .explorer-grid .file-tile.is-selected{
+  box-shadow:0 0 0 3px #8b7eff!important;
+}
+.explorer-grid .folder-tile,
+html[data-aman-theme=dark] .explorer-grid .folder-tile{
+  position:relative!important;
+  padding:0!important;
+  border:0!important;
+  min-height:0!important;
+  border-radius:15px!important;
+  overflow:hidden!important;
+  background:linear-gradient(145deg,#ffdc6d 0%,#f5a623 52%,#c96a08 100%)!important;
+  box-shadow:0 6px 16px rgba(217,119,6,.25)!important;
+}
+.explorer-grid .folder-tile .folder-open{
+  position:relative;
+  width:100%;
+  height:124px;
+  padding:10px 8px 30px!important;
+  display:grid!important;
+  place-items:center!important;
+  gap:0!important;
+}
+.explorer-grid .folder-tile .folder-open::after{
+  content:"";
+  position:absolute;
+  inset:0;
+  pointer-events:none;
+  background:linear-gradient(to top,rgba(15,23,42,.66) 0%,rgba(15,23,42,.2) 44%,rgba(15,23,42,0) 72%);
+  z-index:1;
+}
+.explorer-grid .folder-tile .folder-open b{
+  position:absolute;
+  left:9px;
+  right:9px;
+  bottom:8px;
+  z-index:2;
+  color:#fff!important;
+  font-size:12px!important;
+  font-weight:800;
+  text-shadow:0 1px 4px rgba(15,23,42,.7);
+  max-width:none;
+  overflow:hidden;
+  text-overflow:ellipsis;
+  white-space:nowrap;
+}
+.explorer-grid .folder-tile .folder-open small{
+  display:none!important;
+}
+.explorer-grid .folder-tile .folder-delete{
+  top:7px;
+  right:7px;
+  z-index:3;
+  background:rgba(15,23,42,.52)!important;
+  color:#fff!important;
+  backdrop-filter:blur(6px);
+}
+
+@media(max-width:700px){
+  .category-grid{
+    grid-template-columns:repeat(2,minmax(0,1fr))!important;
+    gap:10px!important;
+  }
+  .category-grid .cat-icon.cat-icon-3d{
+    height:122px!important;
+    padding:8px 8px 30px!important;
+    border-radius:16px!important;
+  }
+  .category-grid .cat-icon.cat-icon-3d .vault-3d-icon{
+    width:78px!important;
+    height:78px!important;
+  }
+  .category-grid .category-card h4,
+  .category-grid .folder-category-open h4{
+    font-size:12px!important;
+    left:9px!important;
+    right:9px!important;
+    bottom:8px!important;
+  }
+  .explorer-grid{
+    grid-template-columns:repeat(3,minmax(0,1fr))!important;
+    gap:7px!important;
+    padding:2px 0 14px!important;
+  }
+  .explorer-grid .file-tile,
+  html[data-aman-theme=dark] .explorer-grid .file-tile,
+  .explorer-grid .folder-tile,
+  html[data-aman-theme=dark] .explorer-grid .folder-tile{
+    border-radius:12px!important;
+  }
+  .explorer-grid .file-tile .private-thumbnail,
+  .explorer-grid .file-tile .file-type.file-type-3d{
+    height:auto!important;
+    aspect-ratio:1/1!important;
+    border-radius:12px!important;
+  }
+  .explorer-grid .file-tile .file-type.file-type-3d{
+    padding-bottom:20px!important;
+  }
+  .explorer-grid .file-tile .file-type.file-type-3d .vault-3d-icon{
+    width:46px!important;
+    height:46px!important;
+  }
+  .explorer-grid .file-tile .file-info{
+    padding:18px 6px 6px!important;
+  }
+  .explorer-grid .file-tile .file-info b{
+    font-size:10px!important;
+    line-height:1.15!important;
+  }
+  .explorer-grid .item-more-btn{
+    top:5px!important;
+    right:5px!important;
+    width:24px!important;
+    height:24px!important;
+    border-radius:7px!important;
+  }
+  .explorer-grid .item-more-btn svg{
+    width:14px!important;
+    height:14px!important;
+  }
+  .explorer-grid .select-badge{
+    top:5px!important;
+    left:5px!important;
+    width:21px!important;
+    height:21px!important;
+    border-radius:6px!important;
+  }
+  .explorer-grid .folder-tile .folder-open{
+    height:auto!important;
+    aspect-ratio:1/1!important;
+    padding:8px 6px 24px!important;
+  }
+  .explorer-grid .folder-tile .folder-open .vault-3d-icon{
+    width:48px!important;
+    height:48px!important;
+  }
+  .explorer-grid .folder-tile .folder-open b{
+    left:6px!important;
+    right:6px!important;
+    bottom:6px!important;
+    font-size:10.5px!important;
+  }
+  .explorer-grid .folder-tile .folder-delete{
+    top:5px!important;
+    right:5px!important;
+    width:24px!important;
+    height:24px!important;
+    border-radius:7px!important;
+  }
+  .content{
+    padding-left:12px!important;
+    padding-right:12px!important;
+  }
+}
+
