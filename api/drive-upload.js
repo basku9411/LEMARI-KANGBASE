@@ -1,169 +1,199 @@
-import admin from 'firebase-admin';
+import { requireUser, sendError } from '../lib/server.js';
+import { compressLosslessIfSmaller } from '../lib/compression.js';
 import {
   createDriveResumableSession,
-  getDriveFileMetadata,
-  getMemberDriveAccess,
-  requireAuthUser,
-  sendDriveError,
-  sha256Hex,
-  uploadBufferResumableToDrive,
-} from '../lib/drive.js';
+  ensureAmanAjaDriveFolder,
+  getDriveAccessToken,
+  uploadBufferToDrive,
+} from '../lib/googleDrive.js';
+
+const MAX_FILE_BYTES = 100 * 1024 * 1024;
+const MAX_DIRECT_SERVER_BYTES = 4 * 1024 * 1024;
+const ALLOWED_CATEGORIES = new Set(['all', 'photo', 'video', 'document', 'identity', 'link', 'note']);
 
 export default async function handler(req, res) {
-  if (req.method !== 'POST') {
-    return res.status(405).json({ error: 'Metode tidak diizinkan.' });
-  }
+  if (req.method !== 'POST') return res.status(405).json({ error: 'Metode tidak diizinkan.' });
   try {
-    const { uid, db } = await requireAuthUser(req);
+    const { uid, db, admin } = await requireUser(req, { requireCloudinary: false });
     const body = req.body || {};
-    const action = String(body.action || 'session');
-    const { accessToken, rootFolderId } = await getMemberDriveAccess(db, uid);
+    const action = body.action || 'upload';
+
+    const { accessToken, connection } = await getDriveAccessToken(db, admin, uid, req);
+    const driveFolderId = await ensureAmanAjaDriveFolder(
+      db,
+      admin,
+      uid,
+      accessToken,
+      connection?.driveFolderId || null
+    );
 
     if (action === 'session') {
       const name = String(body.name || '').trim();
-      const mimeType = String(body.mimeType || 'application/octet-stream');
-      const compression = body.compression === 'gzip' ? 'gzip' : 'none';
-      const storedSize = Number(body.storedSize);
-      const originalSha256 = String(body.originalSha256 || '');
-
-      if (!name || !Number.isFinite(storedSize) || storedSize < 0) {
-        return res.status(400).json({ error: 'Metadata file upload tidak valid.' });
-      }
-      if (storedSize > 100 * 1024 * 1024) {
-        return res.status(400).json({ error: 'Ukuran file melebihi batas 100 MB.' });
+      const mimeType = String(body.mimeType || 'application/octet-stream').trim();
+      const size = Number(body.size || 0);
+      if (!name) return res.status(400).json({ error: 'Nama file wajib diisi.' });
+      if (!Number.isFinite(size) || size <= 0 || size > MAX_FILE_BYTES) {
+        return res.status(400).json({ error: 'Ukuran file harus antara 1 byte dan 100 MB.' });
       }
 
-      const driveFileName = compression === 'gzip' ? `${name}.amanz` : name;
-      const driveMimeType = compression === 'gzip' ? 'application/gzip' : mimeType;
-
-      const uploadUrl = await createDriveResumableSession({
-        accessToken,
-        contentLength: storedSize,
-        contentType: driveMimeType,
-        originHeader: req.headers.origin || undefined,
-        metadata: {
-          name: driveFileName,
-          mimeType: driveMimeType,
-          parents: [rootFolderId],
-          appProperties: {
-            amanAjaUid: uid,
-            compression,
-            originalMimeType: mimeType.slice(0, 120),
-            originalSha256: originalSha256.slice(0, 64),
-          },
+      const origin = String(req.headers.origin || '').trim() || undefined;
+      const uploadUrl = await createDriveResumableSession(accessToken, {
+        name,
+        mimeType,
+        parentFolderId: driveFolderId,
+        origin,
+        size,
+        appProperties: {
+          amanAjaOwnerUid: uid,
+          amanAjaOriginalName: name.slice(0, 100),
         },
       });
 
-      return res.status(200).json({ uploadUrl, driveFolderId: rootFolderId });
-    }
-
-    if (action === 'proxy') {
-      const name = String(body.name || '').trim();
-      const mimeType = String(body.mimeType || 'application/octet-stream');
-      const compression = body.compression === 'gzip' ? 'gzip' : 'none';
-      const originalSize = Number(body.originalSize);
-      const storedSize = Number(body.storedSize);
-      const originalSha256 = String(body.originalSha256 || '');
-      const storedSha256 = String(body.storedSha256 || '');
-      const contentBase64 = String(body.contentBase64 || '');
-
-      if (!name || !contentBase64) {
-        return res.status(400).json({ error: 'Payload upload proxy tidak lengkap.' });
-      }
-      const buffer = Buffer.from(contentBase64, 'base64');
-      if (buffer.length > 5 * 1024 * 1024) {
-        return res.status(413).json({ error: 'Ukuran upload proxy melebihi batas.' });
-      }
-      if (storedSha256 && sha256Hex(buffer) !== storedSha256) {
-        return res.status(400).json({ error: 'Checksum file tidak cocok saat diterima server.' });
-      }
-
-      const driveFileName = compression === 'gzip' ? `${name}.amanz` : name;
-      const driveMimeType = compression === 'gzip' ? 'application/gzip' : mimeType;
-
-      const driveFile = await uploadBufferResumableToDrive({
-        accessToken,
-        buffer,
-        contentType: driveMimeType,
-        metadata: {
-          name: driveFileName,
-          mimeType: driveMimeType,
-          parents: [rootFolderId],
-          appProperties: {
-            amanAjaUid: uid,
-            compression,
-            originalMimeType: mimeType.slice(0, 120),
-            originalSha256: originalSha256.slice(0, 64),
-          },
-        },
-      });
-
-      return res.status(200).json({
-        driveFile,
-        driveFolderId: rootFolderId,
-        originalSize: Number.isFinite(originalSize) ? originalSize : buffer.length,
-        storedSize: Number.isFinite(storedSize) ? storedSize : buffer.length,
-      });
+      return res.status(200).json({ uploadUrl, driveFolderId });
     }
 
     if (action === 'complete') {
       const driveFileId = String(body.driveFileId || '').trim();
       const name = String(body.name || '').trim();
-      const category = String(body.category || 'document');
-      const mimeType = String(body.mimeType || 'application/octet-stream');
+      const mimeType = String(body.mimeType || 'application/octet-stream').trim();
+      const category = ALLOWED_CATEGORIES.has(body.category) ? body.category : 'document';
       const folderId = body.folderId ? String(body.folderId) : null;
-      const compression = body.compression === 'gzip' ? 'gzip' : 'none';
-      const originalSize = Number(body.originalSize);
-      const storedSize = Number(body.storedSize);
-      const originalSha256 = String(body.originalSha256 || '');
-      const storedSha256 = String(body.storedSha256 || '');
+      const originalSize = Number(body.originalSize || body.size || 0);
+      const storedSize = Number(body.storedSize || originalSize);
+      const compression = ['none', 'gzip', 'br'].includes(body.compression) ? body.compression : 'none';
+      const sha256 = typeof body.sha256 === 'string' && /^[0-9a-f]{64}$/i.test(body.sha256) ? body.sha256.toLowerCase() : null;
 
       if (!driveFileId || !name) {
-        return res.status(400).json({ error: 'ID file Drive atau nama file tidak valid.' });
+        return res.status(400).json({ error: 'Metadata file Google Drive tidak lengkap.' });
       }
 
-      const meta = await getDriveFileMetadata(accessToken, driveFileId);
-      if (meta.trashed) {
-        return res.status(400).json({ error: 'File di Google Drive berada di tempat sampah.' });
+      const checkRes = await fetch(
+        `https://www.googleapis.com/drive/v3/files/${encodeURIComponent(driveFileId)}?fields=id,name,size,md5Checksum,appProperties`,
+        { headers: { Authorization: `Bearer ${accessToken}` } }
+      );
+      if (!checkRes.ok) {
+        return res.status(400).json({ error: 'File tidak ditemukan di Google Drive anggota.' });
       }
-      if (meta.appProperties?.amanAjaUid && meta.appProperties.amanAjaUid !== uid) {
-        return res.status(403).json({ error: 'Kepemilikan file Drive tidak cocok.' });
-      }
-      if (Number.isFinite(storedSize) && Number(meta.size) !== storedSize) {
-        return res.status(400).json({
-          error: `Verifikasi ukuran file gagal (Drive: ${meta.size} B, diharapkan: ${storedSize} B).`,
-        });
-      }
-      if (storedSha256 && meta.sha256Checksum && meta.sha256Checksum !== storedSha256) {
-        return res.status(400).json({ error: 'Verifikasi checksum SHA-256 Google Drive gagal.' });
+      const driveMeta = await checkRes.json().catch(() => ({}));
+      if (driveMeta.appProperties?.amanAjaOwnerUid && driveMeta.appProperties.amanAjaOwnerUid !== uid) {
+        return res.status(403).json({ error: 'Kepemilikan file Google Drive tidak sesuai akun.' });
       }
 
-      const itemRef = await db.collection(`users/${uid}/items`).add({
+      if (folderId) {
+        const folderSnap = await db.doc(`users/${uid}/folders/${folderId}`).get();
+        if (!folderSnap.exists) {
+          return res.status(400).json({ error: 'Folder tujuan tidak ditemukan.' });
+        }
+      }
+
+      const bytesSaved = Math.max(0, originalSize - storedSize);
+      const itemData = {
         name,
         category,
-        storageProvider: 'gdrive',
-        driveFileId: meta.id,
-        driveFolderId: rootFolderId,
+        storageProvider: 'google-drive',
+        driveFileId,
+        driveFolderId,
         mimeType,
-        size: Number.isFinite(originalSize) ? originalSize : Number(meta.size),
-        originalSize: Number.isFinite(originalSize) ? originalSize : Number(meta.size),
-        storedSize: Number(meta.size),
+        size: originalSize,
+        originalSize,
+        storedSize,
         compression,
-        originalSha256: originalSha256 || null,
-        storedSha256: meta.sha256Checksum || storedSha256 || null,
+        bytesSaved,
+        sha256,
+        migrationStatus: 'direct',
         folderId,
         createdAt: admin.firestore.FieldValue.serverTimestamp(),
-      });
-
+      };
+      const ref = await db.collection(`users/${uid}/items`).add(itemData);
       return res.status(200).json({
-        itemId: itemRef.id,
-        driveFileId: meta.id,
-        verified: true,
+        ok: true,
+        id: ref.id,
+        driveFileId,
+        compression,
+        originalSize,
+        storedSize,
+        bytesSaved,
+        sha256,
       });
     }
 
-    return res.status(400).json({ error: 'Aksi upload Google Drive tidak dikenal.' });
-  } catch (error) {
-    sendDriveError(res, error);
+    // Default: 'upload' (server-side lossless compression + SHA-256 + upload to member's Drive)
+    const name = String(body.name || '').trim();
+    const mimeType = String(body.mimeType || 'application/octet-stream').trim();
+    const category = ALLOWED_CATEGORIES.has(body.category) ? body.category : 'document';
+    const folderId = body.folderId ? String(body.folderId) : null;
+    const dataBase64 = typeof body.dataBase64 === 'string' ? body.dataBase64 : '';
+
+    if (!name || !dataBase64) {
+      return res.status(400).json({ error: 'Data file tidak lengkap.' });
+    }
+
+    const rawBuffer = Buffer.from(dataBase64, 'base64');
+    if (rawBuffer.length === 0 || rawBuffer.length > MAX_DIRECT_SERVER_BYTES) {
+      return res.status(400).json({ error: 'Ukuran upload langsung ke server dibatasi maksimal 4 MB.' });
+    }
+
+    const {
+      buffer: uploadBuffer,
+      compression,
+      originalSize,
+      storedSize,
+      bytesSaved,
+      sha256,
+    } = compressLosslessIfSmaller(rawBuffer);
+
+    const driveName = compression === 'gzip'
+      ? `${name}.gz`
+      : compression === 'br'
+        ? `${name}.br`
+        : name;
+    const driveMime = compression === 'gzip'
+      ? 'application/gzip'
+      : compression === 'br'
+        ? 'application/octet-stream'
+        : mimeType;
+
+    const uploaded = await uploadBufferToDrive(accessToken, {
+      name: driveName,
+      mimeType: driveMime,
+      buffer: uploadBuffer,
+      parentFolderId: driveFolderId,
+      appProperties: {
+        amanAjaOwnerUid: uid,
+        amanAjaSha256: sha256,
+        amanAjaCompression: compression,
+      },
+    });
+
+    const ref = await db.collection(`users/${uid}/items`).add({
+      name,
+      category,
+      storageProvider: 'google-drive',
+      driveFileId: uploaded.id,
+      driveFolderId,
+      mimeType,
+      size: originalSize,
+      originalSize,
+      storedSize,
+      compression,
+      bytesSaved,
+      sha256,
+      migrationStatus: 'direct',
+      folderId,
+      createdAt: admin.firestore.FieldValue.serverTimestamp(),
+    });
+
+    res.status(200).json({
+      ok: true,
+      id: ref.id,
+      driveFileId: uploaded.id,
+      compression,
+      originalSize,
+      storedSize,
+      bytesSaved,
+      sha256,
+    });
+  } catch (e) {
+    sendError(res, e);
   }
 }

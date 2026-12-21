@@ -529,291 +529,478 @@ html[data-aman-theme=dark] .drive-last-message{background:#263349;color:#e7eaf2}
  .explorer-toolbar .toolbar .upload-btn,.explorer-toolbar .toolbar .secondary-btn{white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
 }
 
-/* ============================================================================
-   PEMBARUAN: Ikon & area warna 3D diperbesar, kotak gelap/tepi diperkecil
-   ============================================================================ */
-.vault-3d-icon{display:block;flex-shrink:0;transition:transform .22s ease,filter .22s ease;filter:drop-shadow(0 6px 10px rgba(15,23,42,.22))}
-.category-card:hover .cat-icon.cat-icon-3d .vault-3d-icon,.folder-tile:hover .vault-3d-icon,.file-tile:hover .vault-3d-icon{transform:translateY(-3px) scale(1.06)}
+/* =====================================================================
+ * PEMULIHAN TAMPILAN: Dark mode kanvas penuh, Kartu 3D lebar & tipis
+ * bingkai, perbaikan BUKA FOLDER, Galeri & Multi-Select Delete
+ * ===================================================================== */
 
-.category-grid .category-card{
-  padding:8px 8px 12px;
-  min-height:0;
-  border-radius:18px;
-  gap:0;
+/* 1. Pastikan kanvas gelap menyeluruh (tidak ada latar putih bocor) */
+html[data-aman-theme=dark],
+html[data-aman-theme=dark] body,
+html[data-aman-theme=dark] .app-shell,
+html[data-aman-theme=dark] .main,
+html[data-aman-theme=dark] .content{
+  background:#0f172a!important;
+  color:#e7eaf2!important;
 }
-.category-grid .category-card .cat-icon.cat-icon-3d{
-  width:100%;
-  height:106px;
-  border-radius:14px;
-  padding:6px;
-  margin-bottom:10px;
+html[data-aman-theme=dark] .section-head h3,
+html[data-aman-theme=dark] .category-card h4,
+html[data-aman-theme=dark] .card-foot>b{
+  color:#f8fafc!important;
+}
+html[data-aman-theme=dark] .section-head p,
+html[data-aman-theme=dark] .category-card p{
+  color:#a8b8d0!important;
+}
+
+/* 2. Kartu kategori & folder 3D: area warna 3D diperlebar, bingkai luar tipis */
+.category-grid .category-card{
+  padding:6px 6px 10px!important;
+  border-radius:20px!important;
+  min-height:0!important;
+  gap:0;
+  overflow:hidden;
+}
+.category-grid .cat-icon.cat-icon-3d{
+  width:100%!important;
+  height:122px!important;
+  border-radius:15px!important;
+  margin:0 0 9px!important;
+  padding:10px!important;
   display:grid;
   place-items:center;
-  border:1px solid rgba(255,255,255,.55);
-  box-shadow:inset 0 2px 10px rgba(255,255,255,.55),0 6px 16px rgba(17,24,39,.1);
+  position:relative;
+  overflow:hidden;
+  border:1px solid rgba(255,255,255,.35);
 }
-.category-grid .category-card .cat-icon.cat-icon-3d .vault-3d-icon{
-  width:80px;
-  height:80px;
+.category-grid .cat-icon.cat-icon-3d .vault-3d-icon{
+  width:92px!important;
+  height:92px!important;
+  filter:drop-shadow(0 10px 18px rgba(15,23,42,.28));
+}
+.category-grid .cat-icon.cat-icon-3d.purple{
+  background:linear-gradient(145deg,#8b7eff 0%,#5f47ee 52%,#3c27b8 100%)!important;
+  box-shadow:inset 0 1px 0 rgba(255,255,255,.45),0 10px 22px rgba(79,56,235,.28)!important;
+}
+.category-grid .cat-icon.cat-icon-3d.pink{
+  background:linear-gradient(145deg,#ff8cc6 0%,#f04593 52%,#be185d 100%)!important;
+  box-shadow:inset 0 1px 0 rgba(255,255,255,.45),0 10px 22px rgba(219,39,119,.28)!important;
+}
+.category-grid .cat-icon.cat-icon-3d.violet{
+  background:linear-gradient(145deg,#c4a3ff 0%,#864af4 52%,#5b21b6 100%)!important;
+  box-shadow:inset 0 1px 0 rgba(255,255,255,.45),0 10px 22px rgba(124,58,237,.28)!important;
+}
+.category-grid .cat-icon.cat-icon-3d.blue{
+  background:linear-gradient(145deg,#78b8ff 0%,#3378f6 52%,#1d4ed8 100%)!important;
+  box-shadow:inset 0 1px 0 rgba(255,255,255,.45),0 10px 22px rgba(37,99,235,.28)!important;
+}
+.category-grid .cat-icon.cat-icon-3d.amber{
+  background:linear-gradient(145deg,#ffdc6d 0%,#f5a623 52%,#c96a08 100%)!important;
+  box-shadow:inset 0 1px 0 rgba(255,255,255,.52),0 10px 22px rgba(217,119,6,.28)!important;
+}
+.category-grid .cat-icon.cat-icon-3d.green{
+  background:linear-gradient(145deg,#5ce8be 0%,#12b886 52%,#087f5b 100%)!important;
+  box-shadow:inset 0 1px 0 rgba(255,255,255,.45),0 10px 22px rgba(5,150,105,.28)!important;
+}
+.category-grid .cat-icon.cat-icon-3d.orange{
+  background:linear-gradient(145deg,#ffb978 0%,#f97316 52%,#c2410c 100%)!important;
+  box-shadow:inset 0 1px 0 rgba(255,255,255,.45),0 10px 22px rgba(234,88,12,.28)!important;
 }
 .category-grid .category-card h4,
 .category-grid .category-card p,
 .category-grid .category-card .card-foot{
+  width:100%;
   padding-left:6px;
   padding-right:6px;
 }
-.category-grid .category-card p{margin-bottom:8px}
-
-/* Latar warna 3D cerah & kaya di mode terang */
-.cat-icon.cat-icon-3d.pink{background:linear-gradient(145deg,#ffe4f1 0%,#ffc2df 55%,#ffa1ce 100%)}
-.cat-icon.cat-icon-3d.violet{background:linear-gradient(145deg,#f0e7ff 0%,#dac7ff 55%,#c4a5ff 100%)}
-.cat-icon.cat-icon-3d.blue{background:linear-gradient(145deg,#e4f0ff 0%,#bedaff 55%,#96c2ff 100%)}
-.cat-icon.cat-icon-3d.amber{background:linear-gradient(145deg,#fff5d6 0%,#ffe39a 55%,#ffcf62 100%)}
-.cat-icon.cat-icon-3d.green{background:linear-gradient(145deg,#ddfbf0 0%,#aaf1d8 55%,#74e3be 100%)}
-.cat-icon.cat-icon-3d.orange{background:linear-gradient(145deg,#ffecdf 0%,#ffd0b0 55%,#ffb280 100%)}
-.cat-icon.cat-icon-3d.purple{background:linear-gradient(145deg,#ece8ff 0%,#d1c8ff 55%,#b6a6ff 100%)}
-
-/* Mode gelap: kotak luar hitam/abu-abu dibuat tipis, warna 3D tetap hidup & menonjol */
-html[data-aman-theme=dark] .category-grid .category-card{
-  background:#182132!important;
-  border-color:#2c3952!important;
-  padding:7px 7px 11px!important;
+.category-grid .category-card h4{
+  font-size:13.5px!important;
+  font-weight:700;
+  margin:0 0 3px!important;
 }
-html[data-aman-theme=dark] .category-grid .category-card .cat-icon.cat-icon-3d{
-  border:1px solid rgba(255,255,255,.18)!important;
-  box-shadow:inset 0 1px 0 rgba(255,255,255,.25),0 8px 18px rgba(0,0,0,.32)!important;
+.category-grid .category-card p{
+  font-size:10.5px!important;
+  margin:0 0 10px!important;
 }
-html[data-aman-theme=dark] .cat-icon.cat-icon-3d.pink{background:linear-gradient(145deg,#ec489938 0%,#db27775e 52%,#9d174d80 100%)!important}
-html[data-aman-theme=dark] .cat-icon.cat-icon-3d.violet{background:linear-gradient(145deg,#a78bfa38 0%,#7c3aed60 52%,#5b21b682 100%)!important}
-html[data-aman-theme=dark] .cat-icon.cat-icon-3d.blue{background:linear-gradient(145deg,#60a5fa38 0%,#2563eb5e 52%,#1d4ed880 100%)!important}
-html[data-aman-theme=dark] .cat-icon.cat-icon-3d.amber{background:linear-gradient(145deg,#fbbf243d 0%,#d9770661 52%,#b4530982 100%)!important}
-html[data-aman-theme=dark] .cat-icon.cat-icon-3d.green{background:linear-gradient(145deg,#34d39938 0%,#0596695e 52%,#065f4682 100%)!important}
-html[data-aman-theme=dark] .cat-icon.cat-icon-3d.orange{background:linear-gradient(145deg,#fb923c3d 0%,#ea580c61 52%,#9a341282 100%)!important}
-html[data-aman-theme=dark] .cat-icon.cat-icon-3d.purple{background:linear-gradient(145deg,#818cf83d 0%,#4f46e561 52%,#3730a382 100%)!important}
+.category-grid .category-card .card-foot{
+  display:flex;
+  align-items:center;
+  justify-content:space-between;
+  gap:8px;
+  margin-top:auto;
+}
+.category-grid .category-card .card-foot>b{
+  display:inline-flex;
+  align-items:baseline;
+  gap:4px;
+  min-width:0;
+}
+.category-grid .category-card .card-foot span{
+  flex-shrink:0;
+  width:28px;
+  height:28px;
+  border-radius:9px;
+}
 
-/* List kategori: ikon 3D lebih besar, bingkai ringkas */
-.category-list .category-card{grid-template-columns:62px minmax(0,1fr) auto;padding:8px 12px 8px 8px}
-.category-list .category-card .cat-icon.cat-icon-3d{width:58px;height:58px;padding:3px;border-radius:14px}
-.category-list .category-card .cat-icon.cat-icon-3d .vault-3d-icon{width:50px;height:50px}
+/* Perbaikan overlay & overlap BUKA FOLDER pada .folder-category-card */
+.folder-category-card{
+  position:relative;
+}
+.folder-category-open{
+  display:flex;
+  flex-direction:column;
+  align-items:stretch;
+  gap:0;
+  background:transparent;
+  border:0;
+  padding:0;
+  width:100%;
+  text-align:left;
+  flex:1;
+  cursor:pointer;
+  color:inherit;
+}
+.folder-category-open h4{
+  overflow:hidden;
+  text-overflow:ellipsis;
+  white-space:nowrap;
+}
+.folder-category-open .card-foot b small{
+  white-space:nowrap;
+  letter-spacing:.6px;
+}
+.folder-category-card .folder-delete{
+  position:absolute;
+  top:12px;
+  right:12px;
+  z-index:2;
+  width:30px;
+  height:30px;
+  border-radius:9px;
+  background:rgba(15,23,42,.58)!important;
+  color:#fff!important;
+  backdrop-filter:blur(6px);
+  border:1px solid rgba(255,255,255,.22)!important;
+}
+.folder-category-card .folder-delete:hover{
+  background:rgba(185,28,28,.88)!important;
+}
 
-/* Kartu file & folder explorer: kotak luar minimal, thumbnail & ikon 3D besar */
-.explorer-grid{grid-template-columns:repeat(auto-fill,minmax(150px,1fr));gap:10px}
-.folder-tile,.file-tile{padding:7px 7px 9px!important;min-height:0!important;border-radius:16px!important;gap:7px!important}
-.folder-open{width:100%;align-items:center!important;text-align:center!important;gap:5px!important;padding:0!important}
-.folder-open .vault-3d-icon{width:70px;height:70px}
-.folder-tile .folder-open>svg.vault-3d-icon{width:70px;height:70px}
-.folder-open b,.folder-open small{padding:0 4px}
-.file-tile .private-thumbnail{height:112px!important;border-radius:11px!important}
+/* Perbesar ikon 3D di tile penjelajah folder & file */
+.folder-tile{
+  padding:8px!important;
+  min-height:138px!important;
+}
+.folder-open{
+  width:100%;
+  align-items:center!important;
+  text-align:center!important;
+  padding:8px 4px 4px;
+}
+.folder-open .vault-3d-icon{
+  width:64px!important;
+  height:64px!important;
+}
+.file-tile{
+  padding:6px 6px 9px!important;
+  min-height:142px!important;
+  position:relative;
+}
 .file-tile .file-type.file-type-3d{
   width:100%!important;
-  height:102px!important;
+  height:92px!important;
+  border-radius:11px!important;
   margin:0!important;
-  padding:6px!important;
-  border-radius:12px!important;
-  background:linear-gradient(145deg,#f3f4ff,#e6e9fb)!important;
-  display:grid!important;
-  place-items:center!important;
-}
-.file-tile .file-type.file-type-3d .vault-3d-icon{width:74px!important;height:74px!important}
-.file-tile .file-info{padding:0 4px}
-.file-tile .file-info b{min-height:0!important;padding-right:22px}
-.file-row .file-type.file-type-3d{width:48px!important;height:48px!important;padding:2px!important;flex-shrink:0}
-.file-row .file-type.file-type-3d .vault-3d-icon{width:44px!important;height:44px!important}
-
-html[data-aman-theme=dark] .folder-tile,
-html[data-aman-theme=dark] .file-tile{
-  background:#182132!important;
-  border-color:#2c3952!important;
+  background:linear-gradient(145deg,#eef2ff,#e0e7ff)!important;
+  display:grid;
+  place-items:center;
 }
 html[data-aman-theme=dark] .file-tile .file-type.file-type-3d{
-  background:linear-gradient(145deg,#253252,#1f2a46)!important;
+  background:linear-gradient(145deg,#24334e,#1a263d)!important;
+}
+.file-tile .file-type.file-type-3d .vault-3d-icon{
+  width:62px!important;
+  height:62px!important;
+}
+.file-tile .private-thumbnail{
+  height:96px!important;
+  border-radius:11px!important;
+}
+.file-row .file-type.file-type-3d{
+  width:48px!important;
+  height:48px!important;
 }
 
-/* ============================================================================
-   MULTI-SELECT UPLOAD (GALERI HP + CHECKBOX)
-   ============================================================================ */
-.upload-dropzone-group{display:grid;grid-template-columns:1fr 1fr;gap:10px}
-.upload-dropzone-gallery{
-  background:linear-gradient(145deg,#f3f0ff,#fce7f3)!important;
-  border-color:#c4b5fd!important;
+/* 3. Multi-upload: Galeri HP picker & checkbox per file */
+.upload-dropzone-group{
+  display:grid;
+  grid-template-columns:1fr 1fr;
+  gap:10px;
 }
-.upload-dropzone-gallery svg{color:#7c3aed!important}
-.upload-add-group{display:flex;align-items:center;gap:7px;flex-wrap:wrap}
-.upload-check-btn{
-  width:24px;
-  height:24px;
-  flex:0 0 24px;
-  border-radius:8px;
-  border:2px solid #cbd5e1;
+.upload-dropzone-gallery{
+  border-color:#8b7eff;
+  background:linear-gradient(145deg,#f4f2ff,#ede9fe);
+}
+.upload-dropzone-gallery svg{
+  color:#5b46ef;
+}
+html[data-aman-theme=dark] .upload-dropzone-gallery{
+  background:linear-gradient(145deg,#241f46,#1b243b);
+  border-color:#6457b8;
+}
+.summary-toggle-all{
+  margin-left:auto;
+  display:inline-flex;
+  align-items:center;
+  gap:5px;
+  border:1px solid #d7dcf0;
   background:#fff;
-  color:#fff;
+  color:#4f46e5;
+  border-radius:9px;
+  padding:4px 9px;
+  font-size:11px;
+  font-weight:700;
+}
+html[data-aman-theme=dark] .summary-toggle-all{
+  background:#233049;
+  border-color:#3a4b6b;
+  color:#d6d0ff;
+}
+.upload-check-btn{
+  flex-shrink:0;
+  width:30px;
+  height:30px;
+  border:0;
+  border-radius:8px;
+  background:transparent;
+  color:#8a94a8;
   display:grid;
   place-items:center;
   padding:0;
 }
 .upload-check-btn.is-checked{
-  background:#5038ef;
-  border-color:#5038ef;
-}
-.upload-queue-row.is-unchecked{opacity:.58}
-.summary-toggle-all{
-  margin-left:auto;
-  border:1px solid #d7d2ff;
-  background:#f4f2ff;
   color:#5038ef;
-  border-radius:8px;
-  padding:4px 9px;
-  font-size:10.5px;
-  font-weight:700;
 }
-.upload-btn:disabled{opacity:.5;cursor:not-allowed}
-html[data-aman-theme=dark] .upload-dropzone-gallery{
-  background:linear-gradient(145deg,#2c2454,#3c2240)!important;
-  border-color:#6d5cb8!important;
+html[data-aman-theme=dark] .upload-check-btn.is-checked{
+  color:#a79eff;
 }
-html[data-aman-theme=dark] .upload-check-btn{background:#1b2436;border-color:#4b5b78}
-html[data-aman-theme=dark] .upload-check-btn.is-checked{background:#6d56f7;border-color:#6d56f7}
-html[data-aman-theme=dark] .summary-toggle-all{background:#342c66;border-color:#54489d;color:#ddd8ff}
-
-/* ============================================================================
-   MULTI-SELECT HAPUS (TEKAN LAMA -> TANDAI BANYAK)
-   ============================================================================ */
-.select-mode-btn{flex-shrink:0;padding:8px 11px;font-size:11px;min-height:36px}
-.select-mode-btn.is-active{background:#5038ef!important;color:#fff!important}
-.file-entry{position:relative}
-.file-entry.is-selecting{cursor:pointer}
-.file-entry.is-selected{
-  border-color:#634df2!important;
-  box-shadow:0 0 0 2px #634df255,0 8px 18px rgba(80,56,239,.18)!important;
+.upload-queue-row.is-unchecked{
+  opacity:.62;
 }
-html[data-aman-theme=dark] .file-entry.is-selected{
-  border-color:#8f7cff!important;
-  box-shadow:0 0 0 2px #8f7cff66,0 8px 20px rgba(0,0,0,.4)!important;
-  background:#222d4a!important;
-}
-.select-badge{
-  position:absolute;
-  top:10px;
-  right:10px;
-  z-index:3;
-  width:25px;
-  height:25px;
-  border-radius:50%;
-  border:2px solid #fff;
-  background:rgba(15,23,42,.48);
-  color:#fff;
-  display:grid;
-  place-items:center;
-  box-shadow:0 2px 8px rgba(0,0,0,.28);
-  transition:background .15s,transform .15s;
-}
-.select-badge.is-checked{
-  background:#5038ef;
-  border-color:#fff;
-  transform:scale(1.06);
-}
-.file-row .select-badge{
-  position:static;
-  flex-shrink:0;
-  width:24px;
-  height:24px;
-  border-color:#cbd5e1;
-  background:#fff;
-}
-.file-row .select-badge.is-checked{
-  background:#5038ef;
-  border-color:#5038ef;
-}
-.item-more-btn{
-  position:absolute;
-  right:7px;
-  bottom:8px;
-  width:26px;
-  height:26px;
-  border:0;
-  border-radius:8px;
-  background:transparent;
-  color:#8490a6;
-  display:grid;
-  place-items:center;
-  padding:0;
-}
-.item-more-btn:hover{background:#efedff;color:#5038ef}
-.file-row .item-more-btn{position:static;flex-shrink:0;width:30px;height:30px}
-html[data-aman-theme=dark] .item-more-btn:hover{background:#2d3a54;color:#e0dcff}
-
-.selection-bar{
-  position:fixed;
-  left:50%;
-  bottom:calc(18px + env(safe-area-inset-bottom));
-  transform:translateX(-50%);
-  z-index:45;
+.upload-picker-pair{
   display:flex;
   align-items:center;
-  gap:8px;
-  padding:10px 12px;
-  max-width:min(96vw,620px);
-  border-radius:16px;
-  background:#1c2240;
-  color:#fff;
-  box-shadow:0 18px 42px rgba(10,14,32,.36);
-  border:1px solid rgba(255,255,255,.12);
+  gap:7px;
+  flex-wrap:wrap;
 }
-.selection-bar-info{display:flex;align-items:baseline;gap:5px;padding:0 6px;white-space:nowrap}
-.selection-bar-info b{font-size:15px;font-variant-numeric:tabular-nums}
-.selection-bar-info span{font-size:11px;color:#cbd5e1}
-.selection-bar-btn{
+
+/* 4. Multi-select delete: Pilih Banyak, badge centang, tombol titik tiga, bar bawah */
+.select-mode-btn{
   display:inline-flex;
   align-items:center;
-  gap:5px;
-  border:1px solid rgba(255,255,255,.18);
-  background:rgba(255,255,255,.1);
-  color:#fff;
+  gap:6px;
+  border:1px solid #dfe3f2;
+  background:#fff;
+  color:#434c64;
   border-radius:10px;
   padding:8px 11px;
   font-size:11.5px;
   font-weight:700;
   white-space:nowrap;
 }
-.selection-bar-btn.is-danger{
-  background:#dc2626;
-  border-color:#ef4444;
+.select-mode-btn.is-active{
+  background:#5038ef;
+  border-color:#5038ef;
   color:#fff;
 }
-.selection-bar-btn:disabled{opacity:.48;cursor:not-allowed}
-.selection-bar-close{
-  border:0;
-  background:rgba(255,255,255,.12);
-  color:#e2e8f0;
-  width:32px;
-  height:32px;
-  border-radius:10px;
+html[data-aman-theme=dark] .select-mode-btn{
+  background:#233049;
+  border-color:#364766;
+  color:#dbe4f4;
+}
+html[data-aman-theme=dark] .select-mode-btn.is-active{
+  background:#5b4be7;
+  border-color:#7264f0;
+  color:#fff;
+}
+.file-entry{
+  position:relative;
+}
+.file-entry.is-selected{
+  border-color:#5b4be7!important;
+  box-shadow:0 0 0 2px rgba(91,75,231,.35)!important;
+  background:#f4f2ff!important;
+}
+html[data-aman-theme=dark] .file-entry.is-selected{
+  border-color:#8b7eff!important;
+  box-shadow:0 0 0 2px rgba(139,126,255,.45)!important;
+  background:#27244d!important;
+}
+.select-badge{
+  position:absolute;
+  top:9px;
+  left:9px;
+  z-index:3;
+  width:24px;
+  height:24px;
+  border-radius:8px;
+  border:2px solid #cbd5e1;
+  background:rgba(255,255,255,.92);
+  color:#fff;
   display:grid;
   place-items:center;
+  box-shadow:0 3px 10px rgba(15,23,42,.2);
+}
+.select-badge.is-checked{
+  background:#5b4be7;
+  border-color:#5b4be7;
+}
+.file-row .select-badge{
+  position:static;
   flex-shrink:0;
 }
-
-@media(max-width:700px){
-  .category-grid{gap:9px}
-  .category-grid .category-card{padding:6px 6px 10px}
-  .category-grid .category-card .cat-icon.cat-icon-3d{height:92px;padding:4px;margin-bottom:8px;border-radius:13px}
-  .category-grid .category-card .cat-icon.cat-icon-3d .vault-3d-icon{width:70px;height:70px}
-  .category-list .category-card{grid-template-columns:52px minmax(0,1fr) auto;padding:7px 10px 7px 7px}
-  .category-list .category-card .cat-icon.cat-icon-3d{width:48px;height:48px}
-  .category-list .category-card .cat-icon.cat-icon-3d .vault-3d-icon{width:42px;height:42px}
-  .explorer-grid{grid-template-columns:repeat(2,minmax(0,1fr));gap:8px}
-  .file-tile .private-thumbnail{height:106px!important}
-  .file-tile .file-type.file-type-3d{height:92px!important}
-  .file-tile .file-type.file-type-3d .vault-3d-icon{width:66px!important;height:66px!important}
-  .folder-open .vault-3d-icon,.folder-tile .folder-open>svg.vault-3d-icon{width:62px;height:62px}
-  .explorer-toolbar .toolbar{grid-template-columns:repeat(2,minmax(0,1fr))!important}
-  .explorer-toolbar .view-toggle{grid-column:span 2;justify-content:center}
-  .upload-dropzone-group{grid-template-columns:1fr}
-  .upload-add-group{width:100%}
-  .upload-add-group .upload-add-more{flex:1;justify-content:center}
-  .selection-bar{width:calc(100vw - 18px);max-width:none;gap:6px;padding:8px 9px;flex-wrap:wrap;justify-content:center}
-  .selection-bar-btn{padding:8px 9px;font-size:11px}
+.item-more-btn{
+  position:absolute;
+  top:9px;
+  right:9px;
+  z-index:2;
+  width:28px;
+  height:28px;
+  border:0;
+  border-radius:8px;
+  background:rgba(15,23,42,.5);
+  color:#fff;
+  display:grid;
+  place-items:center;
+  backdrop-filter:blur(4px);
+}
+.file-row .item-more-btn{
+  position:static;
+  flex-shrink:0;
+  background:transparent;
+  color:#7e889c;
+  backdrop-filter:none;
+}
+.selection-bar{
+  position:fixed;
+  left:50%;
+  bottom:calc(16px + env(safe-area-inset-bottom));
+  transform:translateX(-50%);
+  z-index:45;
+  width:min(94vw,640px);
+  display:flex;
+  align-items:center;
+  justify-content:space-between;
+  gap:10px;
+  padding:11px 14px;
+  border-radius:16px;
+  background:#192338;
+  color:#f8fafc;
+  border:1px solid #364766;
+  box-shadow:0 16px 42px rgba(5,10,24,.45);
+}
+.selection-bar-info{
+  display:flex;
+  align-items:center;
+  gap:10px;
+  font-size:13px;
+}
+.selection-link-btn{
+  border:0;
+  background:rgba(124,111,247,.2);
+  color:#d6d1ff;
+  border-radius:8px;
+  padding:5px 9px;
+  font-size:11px;
+  font-weight:700;
+}
+.selection-bar-actions{
+  display:flex;
+  align-items:center;
+  gap:8px;
+}
+.selection-bar .queue-btn{
+  background:#283652;
+  border-color:#405272;
+  color:#f1f5f9;
+}
+.selection-bar .queue-danger-btn{
+  background:#dc2626;
+  color:#fff;
+}
+.selection-bar .queue-danger-btn:disabled{
+  opacity:.5;
+  cursor:not-allowed;
+}
+.content.has-selection-bar{
+  padding-bottom:92px!important;
 }
 
-
-
+/* 5. Responsif ponsel untuk kartu 3D besar, galeri picker, dan toolbar */
+@media(max-width:700px){
+  .category-grid .category-card{
+    padding:5px 5px 9px!important;
+    border-radius:17px!important;
+  }
+  .category-grid .cat-icon.cat-icon-3d{
+    height:110px!important;
+    border-radius:13px!important;
+    margin-bottom:8px!important;
+    padding:8px!important;
+  }
+  .category-grid .cat-icon.cat-icon-3d .vault-3d-icon{
+    width:84px!important;
+    height:84px!important;
+  }
+  .category-grid .category-card h4{
+    font-size:12px!important;
+  }
+  .category-grid .category-card p{
+    font-size:9.5px!important;
+    margin-bottom:8px!important;
+  }
+  .category-grid .category-card .card-foot span{
+    width:26px;
+    height:26px;
+  }
+  .folder-category-card .folder-delete{
+    top:9px;
+    right:9px;
+    width:28px;
+    height:28px;
+  }
+  .upload-dropzone-group{
+    grid-template-columns:1fr;
+  }
+  .upload-picker-pair{
+    width:100%;
+    display:grid;
+    grid-template-columns:1fr 1.3fr;
+    gap:7px;
+  }
+  .upload-picker-pair .upload-add-more{
+    width:100%;
+    justify-content:center;
+  }
+  .explorer-toolbar .toolbar{
+    display:grid;
+    grid-template-columns:1fr 1fr;
+    gap:7px;
+  }
+  .explorer-toolbar .toolbar .upload-btn,
+  .explorer-toolbar .toolbar .secondary-btn{
+    width:100%;
+    justify-content:center;
+  }
+  .explorer-toolbar .view-toggle{
+    justify-self:end;
+  }
+  .selection-bar{
+    width:calc(100vw - 20px);
+    padding:10px 11px;
+  }
+  .selection-bar-info{
+    font-size:12px;
+    gap:7px;
+  }
+}

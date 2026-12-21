@@ -1,6 +1,6 @@
 import React, { useEffect, useMemo, useRef, useState } from 'react';
 import { createRoot } from 'react-dom/client';
-import { Shield, Mail, Lock, Search, FileText, Image, Video, Link as LinkIcon, CreditCard, StickyNote, LogOut, Plus, Download, Share2, Trash2, Eye, EyeOff, Menu, X, FolderLock, UploadCloud, ChevronRight, CheckCircle2, Folder, FolderPlus, LayoutGrid, List, ArrowLeft, Users, Check, Ban, Clock, Home, Sun, Moon, HardDrive, ExternalLink, Loader2, AlertCircle, CheckSquare, MoreVertical } from 'lucide-react';
+import { Shield, Mail, Lock, Search, FileText, Image, Video, Link as LinkIcon, CreditCard, StickyNote, LogOut, Plus, Download, Share2, Trash2, Eye, EyeOff, Menu, X, FolderLock, UploadCloud, ChevronRight, CheckCircle2, Folder, FolderPlus, LayoutGrid, List, ArrowLeft, Users, Check, Ban, Clock, Home, Sun, Moon, HardDrive, ExternalLink, Loader2, AlertCircle, CheckSquare, MoreVertical, Images } from 'lucide-react';
 import { auth, db, firebaseReady } from './firebase';
 import { createUserWithEmailAndPassword, signInWithEmailAndPassword, sendPasswordResetEmail, onAuthStateChanged, signOut } from 'firebase/auth';
 import { addDoc, collection, deleteDoc, doc, getDoc, limit, onSnapshot, orderBy, query, serverTimestamp, setDoc, updateDoc } from 'firebase/firestore';
@@ -8,7 +8,8 @@ import './style.css';
 import { Vault3DIcon, resolveIconKind } from './components/VaultIcons3D';
 import { MultiUploadModal } from './components/MultiUploadModal';
 import { DriveIntegrationModal } from './components/DriveIntegrationModal';
-import { createRootNavEntry, isSameNavEntry, normalizeNavEntry, buildHashForNavEntry, parseHashToNavEntry, saveNavRouteToStorage, loadNavRouteFromStorage, clearNavRouteStorage, shouldHandleBackspaceKey, filterDuplicateUploadFiles, resolvePreviewKind } from './utils/vaultNavigation';
+import { sha256Browser, tryLosslessCompressBrowser } from './utils/lossless';
+import { createRootNavEntry, isSameNavEntry, normalizeNavEntry, buildHashForNavEntry, parseHashToNavEntry, buildUrlForNavEntry, getParentNavEntry, saveNavRouteToStorage, loadNavRouteFromStorage, saveNavHistoryToStorage, loadNavHistoryFromStorage, resolveStartupNavPlan, clearNavRouteStorage, shouldHandleBackspaceKey, filterDuplicateUploadFiles, resolvePreviewKind } from './utils/vaultNavigation';
 
 const OWNER_UID = 'TdRrSnNluBOJCgnY3aRzBKMNlpZ2';
 const ADMIN_UID = import.meta.env.VITE_ADMIN_UID || OWNER_UID;
@@ -70,35 +71,7 @@ function blobToBase64(blob) {
   reader.readAsDataURL(blob);
  });
 }
-async function sha256Browser(blob) {
- if (!window.crypto?.subtle) return null;
- const buf = await blob.arrayBuffer();
- const digest = await window.crypto.subtle.digest('SHA-256', buf);
- return Array.from(new Uint8Array(digest)).map((b) => b.toString(16).padStart(2, '0')).join('');
-}
-async function tryLosslessCompressBrowser(file) {
- const originalSha256 = await sha256Browser(file);
- if (typeof CompressionStream === 'undefined' || file.size > 20 * 1024 * 1024) {
-  return { payload: file, compression: 'none', sha256: originalSha256 };
- }
- try {
-  const stream = file.stream().pipeThrough(new CompressionStream('gzip'));
-  const compressedBlob = await new Response(stream).blob();
-  if (compressedBlob.size < file.size) {
-   if (typeof DecompressionStream !== 'undefined' && originalSha256) {
-    const checkBlob = await new Response(compressedBlob.stream().pipeThrough(new DecompressionStream('gzip'))).blob();
-    const checkSha = await sha256Browser(checkBlob);
-    if (checkSha !== originalSha256) {
-     return { payload: file, compression: 'none', sha256: originalSha256 };
-    }
-   }
-   return { payload: compressedBlob, compression: 'gzip', sha256: originalSha256 };
-  }
- } catch {
-  // Fallback to uncompressed
- }
- return { payload: file, compression: 'none', sha256: originalSha256 };
-}
+// Browser-side SHA-256 and lossless gzip helpers are imported from ./utils/lossless
 async function uploadFileToMemberDrive(file, { category, folderId, onProgress, registerAbort } = {}) {
  const current = auth.currentUser;
  if (!current) throw new Error('Sesi masuk berakhir. Silakan masuk kembali.');
@@ -202,24 +175,44 @@ function PrivateThumbnail({item}){
  return src?<img className="private-thumbnail" src={src} alt={item.name} loading="lazy"/>:<div className="file-type file-type-3d"><Vault3DIcon kind={resolveIconKind(item)} size={62}/></div>;
 }
 function App(){
- const [user,setUser]=useState(null),[profile,setProfile]=useState(null),[profileLoaded,setProfileLoaded]=useState(false),[authMode,setAuthMode]=useState('login'),[fullName,setFullName]=useState(''),[email,setEmail]=useState(''),[password,setPassword]=useState(''),[showPass,setShowPass]=useState(false),[error,setError]=useState(''),[busy,setBusy]=useState(false);
- const [items,setItems]=useState([]),[folders,setFolders]=useState([]),[memberUsers,setMemberUsers]=useState([]),[activityLogs,setActivityLogs]=useState([]),[category,setCategory]=useState('all'),[activeView,setActiveView]=useState('vault'),[search,setSearch]=useState(''),[mobileMenu,setMobileMenu]=useState(false),[modal,setModal]=useState(''),[folderName,setFolderName]=useState(''),[currentFolder,setCurrentFolder]=useState(null),[viewMode,setViewMode]=useState(()=>{try{return localStorage.getItem('aman-aja-view-mode')==='list'?'list':'grid'}catch{return 'grid'}}),[linkTitle,setLinkTitle]=useState(''),[linkUrl,setLinkUrl]=useState(''),[noteTitle,setNoteTitle]=useState(''),[noteBody,setNoteBody]=useState(''),[actionItem,setActionItem]=useState(null),[globalSearchOpen,setGlobalSearchOpen]=useState(false),[globalSearchQuery,setGlobalSearchQuery]=useState('');
+ const [user,setUser]=useState(null),[authReady,setAuthReady]=useState(!auth),[profile,setProfile]=useState(null),[profileLoaded,setProfileLoaded]=useState(false),[authMode,setAuthMode]=useState('login'),[fullName,setFullName]=useState(''),[email,setEmail]=useState(''),[password,setPassword]=useState(''),[showPass,setShowPass]=useState(false),[error,setError]=useState(''),[busy,setBusy]=useState(false);
+ const [items,setItems]=useState([]),[itemsLoaded,setItemsLoaded]=useState(false),[folders,setFolders]=useState([]),[memberUsers,setMemberUsers]=useState([]),[activityLogs,setActivityLogs]=useState([]),[category,setCategory]=useState('all'),[activeView,setActiveView]=useState('vault'),[search,setSearch]=useState(''),[mobileMenu,setMobileMenu]=useState(false),[modal,setModal]=useState(''),[folderName,setFolderName]=useState(''),[currentFolder,setCurrentFolder]=useState(null),[viewMode,setViewMode]=useState(()=>{try{return localStorage.getItem('aman-aja-view-mode')==='list'?'list':'grid'}catch{return 'grid'}}),[linkTitle,setLinkTitle]=useState(''),[linkUrl,setLinkUrl]=useState(''),[noteTitle,setNoteTitle]=useState(''),[noteBody,setNoteBody]=useState(''),[actionItem,setActionItem]=useState(null),[globalSearchOpen,setGlobalSearchOpen]=useState(false),[globalSearchQuery,setGlobalSearchQuery]=useState('');
+ const [selectionMode,setSelectionMode]=useState(false),[selectedItemIds,setSelectedItemIds]=useState(()=>new Set()),[bulkDeleteBusy,setBulkDeleteBusy]=useState(false);
  const [uploadQueue,setUploadQueue]=useState([]),[uploadModalOpen,setUploadModalOpen]=useState(false),[uploadBusy,setUploadBusy]=useState(false);
  const uploadQueueRef=useRef([]); const cancelAllRef=useRef(false); const activeAbortRef=useRef(new Map()); const uploadBusyRef=useRef(false);
  const [driveModalOpen,setDriveModalOpen]=useState(false),[driveStatus,setDriveStatus]=useState({configured:true,connected:false,email:null,needsReconnect:false,reconnectReason:null,stats:null}),[driveBusy,setDriveBusy]=useState(false),[migrationData,setMigrationData]=useState(null),[migrationState,setMigrationState]=useState({running:false,paused:false,processed:0,total:0,currentItemId:null,lastMessage:''});
  const migrationPauseRef=useRef(false); const migrationRunningRef=useRef(false); const drivePopupRef=useRef(null); const drivePollRef=useRef(null);
  const [previewItem,setPreviewItem]=useState(null),[previewMeta,setPreviewMeta]=useState({loading:false,url:'',error:''});
- const [selectionMode,setSelectionMode]=useState(false),[selectedItemIds,setSelectedItemIds]=useState([]),[bulkDeleteBusy,setBulkDeleteBusy]=useState(false);
- const activePreviewIdRef=useRef(null); const previewItemCacheRef=useRef(new Map()); const itemsRef=useRef([]); const pendingRestorePreviewIdRef=useRef(null); const userUidRef=useRef(null); const selectionModeRef=useRef(false);
- itemsRef.current=items; migrationRunningRef.current=migrationState.running; userUidRef.current=user?.uid||null; selectionModeRef.current=selectionMode;
- useEffect(()=>{try{localStorage.setItem('aman-aja-view-mode',viewMode)}catch{}},[viewMode]);
+ const activePreviewIdRef=useRef(null); const previewItemCacheRef=useRef(new Map()); const itemsRef=useRef([]); const foldersRef=useRef([]); const itemsLoadedRef=useRef(false); const pendingRestorePreviewIdRef=useRef(null); const userUidRef=useRef(null); const selectionModeRef=useRef(false);
+ itemsRef.current=items; foldersRef.current=folders; itemsLoadedRef.current=itemsLoaded; migrationRunningRef.current=migrationState.running; userUidRef.current=user?.uid||null; selectionModeRef.current=selectionMode;
  const categoryNames=useMemo(()=>Object.fromEntries(categories.map(c=>[c.id,c.name])),[]);
  function updateQueue(updater){setUploadQueue(prev=>{const next=typeof updater==='function'?updater(prev):updater;uploadQueueRef.current=next;return next;});}
  const [theme,setTheme]=useState(()=>{try{return localStorage.getItem('aman-aja-theme')==='dark'?'dark':'light'}catch{return 'light'}});
- useEffect(()=>{const root=document.documentElement;root.setAttribute('data-aman-theme',theme);try{localStorage.setItem('aman-aja-theme',theme)}catch{};const styleId='aman-aja-theme-styles';let style=document.getElementById(styleId);if(!style){style=document.createElement('style');style.id=styleId;style.textContent=`html[data-aman-theme=dark],html[data-aman-theme=dark] body{background:#111827!important;color:#e7eaf2!important}html[data-aman-theme=dark] .auth-wrap{background:linear-gradient(135deg,#111827,#1b2340)!important}html[data-aman-theme=dark] .auth-card,html[data-aman-theme=dark] .sidebar,html[data-aman-theme=dark] .topbar,html[data-aman-theme=dark] .category-card,html[data-aman-theme=dark] .searchbar,html[data-aman-theme=dark] .empty,html[data-aman-theme=dark] .file-list,html[data-aman-theme=dark] .folder-tile,html[data-aman-theme=dark] .file-tile,html[data-aman-theme=dark] .modal,html[data-aman-theme=dark] .action-sheet{background:#1c2638!important;color:#e7eaf2!important;border-color:#344158!important}html[data-aman-theme=dark] .side-user,html[data-aman-theme=dark] .field,html[data-aman-theme=dark] .searchbar kbd,html[data-aman-theme=dark] .file-row,html[data-aman-theme=dark] .folder-delete,html[data-aman-theme=dark] .action-sheet button,html[data-aman-theme=dark] .modal-x{background:#263349!important;color:#e7eaf2!important;border-color:#3a4961!important}html[data-aman-theme=dark] .topbar{border-color:#344158!important}html[data-aman-theme=dark] .nav-item{color:#b6c0d2!important}html[data-aman-theme=dark] .nav-item.active,html[data-aman-theme=dark] .secondary-btn{background:#39316f!important;color:#d8d2ff!important}html[data-aman-theme=dark] .nav-label,html[data-aman-theme=dark] .side-user small,html[data-aman-theme=dark] .topbar small,html[data-aman-theme=dark] .section-head p,html[data-aman-theme=dark] .category-card p,html[data-aman-theme=dark] .file-info small,html[data-aman-theme=dark] .folder-open small,html[data-aman-theme=dark] .empty{color:#aeb9cc!important}html[data-aman-theme=dark] .empty b,html[data-aman-theme=dark] .section-head h3,html[data-aman-theme=dark] .category-card h4,html[data-aman-theme=dark] .file-info b,html[data-aman-theme=dark] .folder-open b,html[data-aman-theme=dark] .modal h3,html[data-aman-theme=dark] .action-sheet-title{color:#f1f4fa!important}html[data-aman-theme=dark] input,html[data-aman-theme=dark] textarea{color:#f1f4fa!important}html[data-aman-theme=dark] .category-breadcrumb{border-color:#344158!important;color:#b6c0d2!important}html[data-aman-theme=dark] .profile-view-toggle,html[data-aman-theme=dark] .view-toggle{background:#263349!important;border-color:#3a4961!important}html[data-aman-theme=dark] .view-toggle button.selected{background:#3a4660!important;color:#fff!important}html[data-aman-theme=dark] .back-folder{background:#39316f!important;color:#e0dcff!important}html[data-aman-theme=dark] .modal input,html[data-aman-theme=dark] .modal textarea{background:#172235!important;border-color:#3a4961!important}html[data-aman-theme=dark] .payment-box{background:#263349!important;border-color:#3a4961!important}html[data-aman-theme=dark] .payment-box p{color:#c4ccda!important}html[data-aman-theme=dark] .theme-toggle{background:#344158!important;color:#f6d879!important;border-color:#4a5a75!important}html[data-aman-theme=dark] .global-search-panel{background:#1c2638!important;color:#e7eaf2!important;border-color:#344158!important}html[data-aman-theme=dark] .global-search-input-wrap{border-color:#344158!important;color:#aeb9cc!important}html[data-aman-theme=dark] .global-search-input-wrap input{color:#f1f4fa!important}html[data-aman-theme=dark] .global-search-input-wrap button,html[data-aman-theme=dark] .global-search-result:hover{background:#263349!important;color:#e7eaf2!important}html[data-aman-theme=dark] .global-search-result-text b{color:#f1f4fa!important}html[data-aman-theme=dark] .global-search-result-text small,html[data-aman-theme=dark] .global-search-hint,html[data-aman-theme=dark] .global-search-empty{color:#aeb9cc!important}html[data-aman-theme=dark] .global-search-result-icon{background:#263a58!important;color:#a9c9ff!important}html[data-aman-theme=dark] .global-search-result-icon.is-folder{background:#493c26!important;color:#f2c96f!important}html[data-aman-theme=dark] .global-search-toggle{background:#263349!important;color:#e7eaf2!important;border-color:#3a4961!important}html[data-aman-theme=dark] .menu-btn{background:#39316f!important;color:#e0dcff!important}html[data-aman-theme=dark] .file-row{border-color:#344158!important}html[data-aman-theme=dark] .action-sheet .cancel-action{background:transparent!important;color:#c3cada!important}.theme-toggle{display:inline-flex;align-items:center;justify-content:center;gap:7px;margin-left:auto;padding:9px 12px;border:1px solid #e5e7ef;border-radius:11px;background:#f7f8fc;color:#535d72;font-size:11px;font-weight:700;white-space:nowrap}.theme-toggle svg{width:17px;height:17px}.topbar .top-avatar{margin-left:0}`;document.head.appendChild(style)}return()=>{root.removeAttribute('data-aman-theme')}},[theme]);
+ useEffect(()=>{try{localStorage.setItem('aman-aja-view-mode',viewMode)}catch{}},[viewMode]);
+ useEffect(()=>{const root=document.documentElement;root.setAttribute('data-aman-theme',theme);try{localStorage.setItem('aman-aja-theme',theme)}catch{};let metaTheme=document.querySelector('meta[name="theme-color"]');if(!metaTheme){metaTheme=document.createElement('meta');metaTheme.setAttribute('name','theme-color');document.head.appendChild(metaTheme);}metaTheme.setAttribute('content',theme==='dark'?'#0f172a':'#f5f6fb');const styleId='aman-aja-theme-styles';let style=document.getElementById(styleId);if(!style){style=document.createElement('style');style.id=styleId;document.head.appendChild(style);}style.textContent=`html[data-aman-theme=dark],html[data-aman-theme=dark] body,html[data-aman-theme=dark] .app-shell,html[data-aman-theme=dark] .main,html[data-aman-theme=dark] .content{background:#0f172a!important;color:#e7eaf2!important}html[data-aman-theme=dark] .auth-wrap{background:linear-gradient(135deg,#0f172a,#1b2340)!important}html[data-aman-theme=dark] .auth-card,html[data-aman-theme=dark] .sidebar,html[data-aman-theme=dark] .topbar,html[data-aman-theme=dark] .category-card,html[data-aman-theme=dark] .searchbar,html[data-aman-theme=dark] .empty,html[data-aman-theme=dark] .file-list,html[data-aman-theme=dark] .folder-tile,html[data-aman-theme=dark] .file-tile,html[data-aman-theme=dark] .modal,html[data-aman-theme=dark] .action-sheet{background:#192338!important;color:#e7eaf2!important;border-color:#2d3c56!important}html[data-aman-theme=dark] .side-user,html[data-aman-theme=dark] .field,html[data-aman-theme=dark] .searchbar kbd,html[data-aman-theme=dark] .file-row,html[data-aman-theme=dark] .folder-delete,html[data-aman-theme=dark] .action-sheet button,html[data-aman-theme=dark] .modal-x{background:#233049!important;color:#e7eaf2!important;border-color:#364766!important}html[data-aman-theme=dark] .topbar{border-color:#26344c!important;background:#121b2ef2!important}html[data-aman-theme=dark] .nav-item{color:#b6c0d2!important}html[data-aman-theme=dark] .nav-item.active,html[data-aman-theme=dark] .secondary-btn{background:#39316f!important;color:#e2ddff!important}html[data-aman-theme=dark] .nav-label,html[data-aman-theme=dark] .side-user small,html[data-aman-theme=dark] .topbar small,html[data-aman-theme=dark] .section-head p,html[data-aman-theme=dark] .category-card p,html[data-aman-theme=dark] .file-info small,html[data-aman-theme=dark] .folder-open small,html[data-aman-theme=dark] .empty{color:#9fb0c9!important}html[data-aman-theme=dark] .empty b,html[data-aman-theme=dark] .section-head h3,html[data-aman-theme=dark] .category-card h4,html[data-aman-theme=dark] .file-info b,html[data-aman-theme=dark] .folder-open b,html[data-aman-theme=dark] .modal h3,html[data-aman-theme=dark] .action-sheet-title,html[data-aman-theme=dark] .card-foot>b{color:#f1f4fa!important}html[data-aman-theme=dark] .card-foot span{background:#26334c!important;color:#cbd5e1!important}html[data-aman-theme=dark] .folder-delete{color:#f1a7b2!important}html[data-aman-theme=dark] footer{color:#7c8da8!important}html[data-aman-theme=dark] input,html[data-aman-theme=dark] textarea{color:#f1f4fa!important}html[data-aman-theme=dark] .category-breadcrumb{border-color:#2b3a54!important;color:#b6c0d2!important}html[data-aman-theme=dark] .profile-view-toggle,html[data-aman-theme=dark] .view-toggle{background:#233049!important;border-color:#364766!important}html[data-aman-theme=dark] .view-toggle button.selected{background:#3b4968!important;color:#fff!important}html[data-aman-theme=dark] .back-folder{background:#39316f!important;color:#e0dcff!important}html[data-aman-theme=dark] .modal input,html[data-aman-theme=dark] .modal textarea{background:#141e30!important;border-color:#364766!important}html[data-aman-theme=dark] .payment-box{background:#233049!important;border-color:#364766!important}html[data-aman-theme=dark] .payment-box p{color:#c4ccda!important}html[data-aman-theme=dark] .theme-toggle{background:#2c3a52!important;color:#f6d879!important;border-color:#445675!important}html[data-aman-theme=dark] .global-search-panel{background:#192338!important;color:#e7eaf2!important;border-color:#2d3c56!important}html[data-aman-theme=dark] .global-search-input-wrap{border-color:#2d3c56!important;color:#aeb9cc!important}html[data-aman-theme=dark] .global-search-input-wrap input{color:#f1f4fa!important}html[data-aman-theme=dark] .global-search-input-wrap button,html[data-aman-theme=dark] .global-search-result:hover{background:#233049!important;color:#e7eaf2!important}html[data-aman-theme=dark] .global-search-result-text b{color:#f1f4fa!important}html[data-aman-theme=dark] .global-search-result-text small,html[data-aman-theme=dark] .global-search-hint,html[data-aman-theme=dark] .global-search-empty{color:#aeb9cc!important}html[data-aman-theme=dark] .global-search-result-icon{background:#263a58!important;color:#a9c9ff!important}html[data-aman-theme=dark] .global-search-result-icon.is-folder{background:#493c26!important;color:#f2c96f!important}html[data-aman-theme=dark] .global-search-toggle{background:#233049!important;color:#e7eaf2!important;border-color:#364766!important}html[data-aman-theme=dark] .menu-btn{background:#39316f!important;color:#e0dcff!important}html[data-aman-theme=dark] .file-row{border-color:#2a3852!important}html[data-aman-theme=dark] .action-sheet .cancel-action{background:transparent!important;color:#c3cada!important}.theme-toggle{display:inline-flex;align-items:center;justify-content:center;gap:7px;margin-left:auto;padding:9px 12px;border:1px solid #e5e7ef;border-radius:11px;background:#f7f8fc;color:#535d72;font-size:11px;font-weight:700;white-space:nowrap}.theme-toggle svg{width:17px;height:17px}.topbar .top-avatar{margin-left:0}`;},[theme]);
  function toggleTheme(){setTheme(current=>current==='dark'?'light':'dark')}
  const longPressTimer=useRef(null); const longPressTriggered=useRef(false);
- const historyStackRef=useRef([createRootNavEntry()]); const currentStepRef=useRef(0); const navReady=useRef(false); const handledDriveQueryRef=useRef(false);
+ const historyStackRef=useRef([createRootNavEntry()]); const currentStepRef=useRef(0); const pushedDepthRef=useRef(0); const navReady=useRef(false); const handledDriveQueryRef=useRef(false);
+ async function fetchPreviewForItem(item){
+  if(!item)return;
+  previewItemCacheRef.current.set(item.id,item);
+  activePreviewIdRef.current=item.id;
+  if(item.publicId||item.driveFileId){
+   setPreviewMeta({loading:true,url:'',error:''});
+   try{
+    const {url}=await api('/api/file-url',{method:'POST',body:JSON.stringify({itemId:item.id,mode:'preview'})});
+    if(activePreviewIdRef.current===item.id){
+     setPreviewMeta({loading:false,url,error:''});
+    }
+   }catch(e){
+    if(activePreviewIdRef.current===item.id){
+     setPreviewMeta({loading:false,url:'',error:e.message||'Gagal memuat pratinjau file.'});
+    }
+   }
+  }else{
+   setPreviewMeta({loading:false,url:item.url||'',error:''});
+  }
+ }
  function applyNavSnapshot(rawEntry){
   const entry=normalizeNavEntry(rawEntry);
   setActiveView(entry.activeView);
@@ -233,11 +226,9 @@ function App(){
   setModal(ov?.type==='modal'?(ov.value||''):'');
   setUploadModalOpen(ov?.type==='upload');
   setDriveModalOpen(ov?.type==='drive');
-  if(ov?.type==='select'){
-   setSelectionMode(true);
-  }else{
+  if(ov?.type!=='select'){
    setSelectionMode(false);
-   setSelectedItemIds([]);
+   setSelectedItemIds(new Set());
   }
   if(ov?.type==='action'){
    const found=previewItemCacheRef.current.get(ov.itemId)||itemsRef.current.find(i=>i.id===ov.itemId)||null;
@@ -247,13 +238,22 @@ function App(){
   }
   if(ov?.type==='preview'){
    const found=previewItemCacheRef.current.get(ov.itemId)||itemsRef.current.find(i=>i.id===ov.itemId)||null;
-   activePreviewIdRef.current=ov.itemId||null;
-   setPreviewItem(found);
-   if(!found&&itemsRef.current.length>0){
-    setPreviewMeta({loading:false,url:'',error:'File tidak ditemukan.'});
-   }else if(!found){
-    pendingRestorePreviewIdRef.current=ov.itemId||null;
+   if(found){
+    pendingRestorePreviewIdRef.current=null;
+    setPreviewItem(found);
+    if(activePreviewIdRef.current!==found.id){
+     fetchPreviewForItem(found);
+    }
+   }else if(!itemsLoadedRef.current&&ov.itemId){
+    pendingRestorePreviewIdRef.current=ov.itemId;
+    activePreviewIdRef.current=ov.itemId;
+    setPreviewItem(null);
     setPreviewMeta({loading:true,url:'',error:''});
+   }else{
+    pendingRestorePreviewIdRef.current=null;
+    activePreviewIdRef.current=null;
+    setPreviewItem(null);
+    setPreviewMeta({loading:false,url:'',error:'File tidak ditemukan.'});
    }
   }else{
    pendingRestorePreviewIdRef.current=null;
@@ -270,12 +270,17 @@ function App(){
    applyNavSnapshot(target);
    return;
   }
+  if(userUidRef.current){
+   saveNavRouteToStorage(userUidRef.current,target);
+  }
   if(replace){
    const nextStack=historyStackRef.current.slice(0,idx+1);
    nextStack[idx]=target;
    historyStackRef.current=nextStack;
-   window.history.replaceState({amanAja:true,step:idx},'',buildHashForNavEntry(target));
-   saveNavRouteToStorage(target,userUidRef.current);
+   if(userUidRef.current){
+    saveNavHistoryToStorage(userUidRef.current,nextStack,idx);
+   }
+   window.history.replaceState({amanAja:true,step:idx,entry:target},'',buildUrlForNavEntry(target));
    applyNavSnapshot(target);
    return;
   }
@@ -284,14 +289,17 @@ function App(){
   nextStack.push(target);
   historyStackRef.current=nextStack;
   currentStepRef.current=nextStep;
-  window.history.pushState({amanAja:true,step:nextStep},'',buildHashForNavEntry(target));
-  saveNavRouteToStorage(target,userUidRef.current);
+  pushedDepthRef.current+=1;
+  if(userUidRef.current){
+   saveNavHistoryToStorage(userUidRef.current,nextStack,nextStep);
+  }
+  window.history.pushState({amanAja:true,step:nextStep,entry:target},'',buildUrlForNavEntry(target));
   applyNavSnapshot(target);
  }
  function navigateApp(next){
   const idx=currentStepRef.current;
   const current=historyStackRef.current[idx]||createRootNavEntry();
-  const replaceCurrentOverlay=current.overlay?.type==='menu'||current.overlay?.type==='search'||current.overlay?.type==='select';
+  const replaceCurrentOverlay=current.overlay?.type==='menu'||current.overlay?.type==='search';
   const target=normalizeNavEntry({
    activeView:next.activeView??current.activeView,
    category:next.category??current.category,
@@ -309,13 +317,21 @@ function App(){
  function closeTopOverlay(expectedType=null){
   const idx=currentStepRef.current;
   const current=historyStackRef.current[idx];
-  if(current?.overlay&&(!expectedType||current.overlay.type===expectedType)&&idx>0){
-   window.history.back();
+  if(current?.overlay&&(!expectedType||current.overlay.type===expectedType)){
+   if(pushedDepthRef.current>0&&idx>0){
+    window.history.back();
+    return;
+   }
+   commitNavSnapshot({...current,overlay:null},{replace:true});
    return;
   }
   if(current){
    const cleared={...current,overlay:null};
    historyStackRef.current[idx]=cleared;
+   if(userUidRef.current){
+    saveNavRouteToStorage(userUidRef.current,cleared);
+    saveNavHistoryToStorage(userUidRef.current,historyStackRef.current,idx);
+   }
    applyNavSnapshot(cleared);
   }
  }
@@ -338,100 +354,154 @@ function App(){
   openOverlay({type:'action',itemId:item.id});
  }
  function goBackInApp(){
-  if(currentStepRef.current>0){
+  if(pushedDepthRef.current>0&&currentStepRef.current>0){
    window.history.back();
+   return;
+  }
+  const current=historyStackRef.current[currentStepRef.current]||createRootNavEntry();
+  const parent=getParentNavEntry(current,foldersRef.current);
+  if(parent){
+   commitNavSnapshot(parent,{replace:true});
    return;
   }
   const root=createRootNavEntry();
   historyStackRef.current=[root];
   currentStepRef.current=0;
+  pushedDepthRef.current=0;
+  if(userUidRef.current){
+   saveNavRouteToStorage(userUidRef.current,root);
+   saveNavHistoryToStorage(userUidRef.current,[root],0);
+  }
+  window.history.replaceState({amanAja:true,step:0,entry:root},'',buildUrlForNavEntry(root));
   applyNavSnapshot(root);
  }
  const isAdmin=!!user && (user.uid===OWNER_UID || (!!ADMIN_UID && user.uid===ADMIN_UID));
- useEffect(()=>{if(!auth)return;return onAuthStateChanged(auth,nextUser=>{setUser(nextUser);if(nextUser&&db){let sessionId='',newSession=false;try{const key=`aman-aja-session-${nextUser.uid}`;sessionId=sessionStorage.getItem(key)||'';if(!sessionId){newSession=true;sessionId=`${Date.now()}-${Math.random().toString(36).slice(2,9)}`;sessionStorage.setItem(key,sessionId);}}catch{newSession=true;sessionId=`${Date.now()}`;}if(newSession)addDoc(collection(db,'activityLogs'),{uid:nextUser.uid,email:nextUser.email||'',event:'login',sessionId,createdAt:serverTimestamp()}).catch(()=>{});}})},[]);
+ useEffect(()=>{if(!auth){setAuthReady(true);return;}return onAuthStateChanged(auth,nextUser=>{setUser(nextUser);setAuthReady(true);if(nextUser&&db){let sessionId='',newSession=false;try{const key=`aman-aja-session-${nextUser.uid}`;sessionId=sessionStorage.getItem(key)||'';if(!sessionId){newSession=true;sessionId=`${Date.now()}-${Math.random().toString(36).slice(2,9)}`;sessionStorage.setItem(key,sessionId);}}catch{newSession=true;sessionId=`${Date.now()}`;}if(newSession)addDoc(collection(db,'activityLogs'),{uid:nextUser.uid,email:nextUser.email||'',event:'login',sessionId,createdAt:serverTimestamp()}).catch(()=>{});}})},[]);
+ const userUid=user?.uid||null;
  useEffect(()=>{
-  if(!user){
+  if(!userUid){
    historyStackRef.current=[createRootNavEntry()];
    currentStepRef.current=0;
+   pushedDepthRef.current=0;
    navReady.current=false;
    applyNavSnapshot(createRootNavEntry());
    return;
   }
   if(!navReady.current){
-   const restored=parseHashToNavEntry(window.location.hash)||loadNavRouteFromStorage(user.uid)||createRootNavEntry();
-   const root=createRootNavEntry();
-   const isRestoredSubroute=!isSameNavEntry(root,restored);
-   const baseRoute=normalizeNavEntry({activeView:restored.activeView,category:restored.category,currentFolder:restored.currentFolder,overlay:null});
-   const keepSearch=window.location.search.includes('drive_oauth=')?window.location.search:'';
-   if(isRestoredSubroute){
-    const stack=[root];
-    if(!isSameNavEntry(root,baseRoute))stack.push(baseRoute);
-    if(restored.overlay?.type==='preview'||restored.overlay?.type==='drive')stack.push(restored);
-    historyStackRef.current=stack;
-    currentStepRef.current=stack.length-1;
-    window.history.replaceState({amanAja:true,step:0},'',`/${keepSearch}${buildHashForNavEntry(root)}`);
-    for(let s=1;s<stack.length;s++){
-     window.history.pushState({amanAja:true,step:s},'',`/${keepSearch}${buildHashForNavEntry(stack[s])}`);
+   const plan=resolveStartupNavPlan({
+    hash:window.location.hash,
+    historyState:window.history.state,
+    storedRoute:loadNavRouteFromStorage(userUid),
+    storedHistory:loadNavHistoryFromStorage(userUid),
+    folders:foldersRef.current,
+   });
+   historyStackRef.current=plan.stack;
+   currentStepRef.current=plan.step;
+   pushedDepthRef.current=plan.pushedDepth;
+   const keepSearch=window.location.search||'';
+   const pathname=window.location.pathname||'/';
+   if(plan.mode==='seed'&&plan.stack.length>1){
+    window.history.replaceState(
+     {amanAja:true,step:0,entry:plan.stack[0]},
+     '',
+     buildUrlForNavEntry(plan.stack[0],{pathname,search:''})
+    );
+    for(let i=1;i<plan.stack.length;i++){
+     window.history.pushState(
+      {amanAja:true,step:i,entry:plan.stack[i]},
+      '',
+      buildUrlForNavEntry(plan.stack[i],{pathname,search:i===plan.stack.length-1?keepSearch:''})
+     );
     }
-    saveNavRouteToStorage(restored,user.uid);
-    if(restored.overlay?.type==='preview'&&restored.overlay.itemId){
-     pendingRestorePreviewIdRef.current=restored.overlay.itemId;
-    }
-    applyNavSnapshot(restored);
    }else{
-    historyStackRef.current=[root];
-    currentStepRef.current=0;
-    window.history.replaceState({amanAja:true,step:0},'',`/${keepSearch}${buildHashForNavEntry(root)}`);
-    saveNavRouteToStorage(root,user.uid);
-    applyNavSnapshot(root);
+    window.history.replaceState(
+     {amanAja:true,step:plan.step,entry:plan.initial},
+     '',
+     buildUrlForNavEntry(plan.initial,{pathname,search:keepSearch})
+    );
    }
+   saveNavRouteToStorage(userUid,plan.initial);
+   saveNavHistoryToStorage(userUid,plan.stack,plan.step);
+   applyNavSnapshot(plan.initial);
    navReady.current=true;
   }
   const onPop=(event)=>{
-   const stateStep=typeof event?.state?.step==='number'?event.state.step:null;
-   let targetStep;
-   if(stateStep!==null&&stateStep>=0&&stateStep<historyStackRef.current.length){
-    targetStep=stateStep;
-   }else{
+   const prevStep=currentStepRef.current;
+   const prevEntry=historyStackRef.current[prevStep]||createRootNavEntry();
+   const isOurs=event?.state?.amanAja===true;
+   const stateStep=isOurs&&typeof event.state.step==='number'&&event.state.step>=0?event.state.step:null;
+   const stateEntry=isOurs&&event.state.entry&&typeof event.state.entry==='object'?normalizeNavEntry(event.state.entry):null;
+
+   if(!isOurs&&event?.state===null){
     const fromHash=parseHashToNavEntry(window.location.hash);
-    if(fromHash){
-     targetStep=Math.max(0,currentStepRef.current-1);
-     const nextStack=historyStackRef.current.slice(0,targetStep+1);
-     nextStack[targetStep]=fromHash;
+    if(fromHash&&!isSameNavEntry(prevEntry,fromHash)){
+     const nextStep=prevStep+1;
+     const nextStack=historyStackRef.current.slice(0,prevStep+1);
+     nextStack.push(fromHash);
      historyStackRef.current=nextStack;
-    }else{
-     targetStep=Math.max(0,currentStepRef.current-1);
+     currentStepRef.current=nextStep;
+     pushedDepthRef.current+=1;
+     window.history.replaceState({amanAja:true,step:nextStep,entry:fromHash},'',buildUrlForNavEntry(fromHash));
+     saveNavRouteToStorage(userUid,fromHash);
+     saveNavHistoryToStorage(userUid,nextStack,nextStep);
+     applyNavSnapshot(fromHash);
+     return;
     }
    }
+
+   let targetStep;
+   if(stateStep!==null&&(stateStep<historyStackRef.current.length||stateEntry)){
+    pushedDepthRef.current=Math.max(0,pushedDepthRef.current+(stateStep-prevStep));
+    targetStep=stateStep;
+   }else{
+    pushedDepthRef.current=Math.max(0,pushedDepthRef.current-1);
+    targetStep=Math.max(0,prevStep-1);
+   }
    currentStepRef.current=targetStep;
-   const target=historyStackRef.current[targetStep]||createRootNavEntry();
-   saveNavRouteToStorage(target,user.uid);
+   const target=normalizeNavEntry(
+    stateEntry||historyStackRef.current[targetStep]||parseHashToNavEntry(window.location.hash)||createRootNavEntry()
+   );
+   if(targetStep>=historyStackRef.current.length){
+    while(historyStackRef.current.length<targetStep){
+     historyStackRef.current.push(createRootNavEntry());
+    }
+    historyStackRef.current.push(target);
+   }else{
+    historyStackRef.current[targetStep]=target;
+   }
+   saveNavRouteToStorage(userUid,target);
+   saveNavHistoryToStorage(userUid,historyStackRef.current,targetStep);
+   if(targetStep<prevStep&&targetStep>0&&isSameNavEntry(prevEntry,target)){
+    window.history.back();
+    return;
+   }
    applyNavSnapshot(target);
   };
+  const onHashChange=()=>{
+   if(window.history.state?.amanAja===true)return;
+   const parsed=parseHashToNavEntry(window.location.hash);
+   if(!parsed)return;
+   const idx=currentStepRef.current;
+   const current=historyStackRef.current[idx];
+   if(current&&isSameNavEntry(current,parsed))return;
+   const nextStep=idx+1;
+   const nextStack=historyStackRef.current.slice(0,idx+1);
+   nextStack.push(parsed);
+   historyStackRef.current=nextStack;
+   currentStepRef.current=nextStep;
+   pushedDepthRef.current+=1;
+   window.history.replaceState({amanAja:true,step:nextStep,entry:parsed},'',buildUrlForNavEntry(parsed));
+   saveNavRouteToStorage(userUid,parsed);
+   saveNavHistoryToStorage(userUid,nextStack,nextStep);
+   applyNavSnapshot(parsed);
+  };
   window.addEventListener('popstate',onPop);
-  return()=>window.removeEventListener('popstate',onPop);
- },[user]);
- useEffect(()=>{
-  const pendingId=pendingRestorePreviewIdRef.current;
-  if(!pendingId||!items.length)return;
-  const found=items.find(i=>i.id===pendingId);
-  pendingRestorePreviewIdRef.current=null;
-  if(!found){
-   setPreviewMeta({loading:false,url:'',error:'File tidak ditemukan.'});
-   return;
-  }
-  previewItemCacheRef.current.set(found.id,found);
-  activePreviewIdRef.current=found.id;
-  setPreviewItem(found);
-  if(found.publicId||found.driveFileId){
-   setPreviewMeta({loading:true,url:'',error:''});
-   api('/api/file-url',{method:'POST',body:JSON.stringify({itemId:found.id,mode:'preview'})})
-    .then(({url})=>{if(activePreviewIdRef.current===found.id)setPreviewMeta({loading:false,url,error:''});})
-    .catch(e=>{if(activePreviewIdRef.current===found.id)setPreviewMeta({loading:false,url:'',error:e.message||'Gagal memuat pratinjau file.'});});
-  }else{
-   setPreviewMeta({loading:false,url:found.url||'',error:''});
-  }
- },[items]);
+  window.addEventListener('hashchange',onHashChange);
+  return()=>{
+   window.removeEventListener('popstate',onPop);
+   window.removeEventListener('hashchange',onHashChange);
+  };
+ },[userUid]);
  useEffect(()=>{
   if(!user||(profile?.status!=='approved'&&!isAdmin))return;
   const onKeyDown=(e)=>{
@@ -443,9 +513,12 @@ function App(){
     closeTopOverlay();
     return;
    }
-   if(shouldHandleBackspaceKey(e,document.activeElement)&&currentStepRef.current>0){
-    e.preventDefault();
-    goBackInApp();
+   if(shouldHandleBackspaceKey(e,document.activeElement)){
+    const parent=getParentNavEntry(current||createRootNavEntry(),foldersRef.current);
+    if(pushedDepthRef.current>0||parent){
+     e.preventDefault();
+     goBackInApp();
+    }
    }
   };
   window.addEventListener('keydown',onKeyDown);
@@ -453,7 +526,22 @@ function App(){
  },[user,profile?.status,isAdmin]);
  useEffect(()=>{if(!error)return;const timer=setTimeout(()=>setError(''),4500);return()=>clearTimeout(timer)},[error]);
  useEffect(()=>{if(!user||!db){setProfile(null);setProfileLoaded(false);return;}setProfileLoaded(false);return onSnapshot(doc(db,'users',user.uid),s=>{if(s.exists()){const data=s.data();if(isAdmin&&data.status!=='approved'){setProfile({...data,status:'approved'});setProfileLoaded(true);updateDoc(doc(db,'users',user.uid),{status:'approved'}).catch(e=>setError(`Status profil pemilik gagal diperbaiki: ${e.message}`));}else{setProfile(data);setProfileLoaded(true);}}else if(isAdmin){const ownerProfile={displayName:'Pemilik AMAN AJA',email:user.email||'',status:'approved',createdAt:serverTimestamp()};setProfile(ownerProfile);setProfileLoaded(true);setDoc(doc(db,'users',user.uid),ownerProfile,{merge:true}).catch(e=>setError(`Profil pemilik belum dapat dibuat: ${e.message}`));}else{setProfile(null);setProfileLoaded(true);}},e=>{setProfileLoaded(true);setError(`Gagal membaca profil akun: ${e.message}`)});},[user,isAdmin]);
- useEffect(()=>{if(!user||!db||(profile?.status!=='approved'&&!isAdmin)){setItems([]);return;}const q=query(collection(db,'users',user.uid,'items'),orderBy('createdAt','desc'));return onSnapshot(q,s=>setItems(s.docs.map(d=>({id:d.id,...d.data()}))),e=>setError(`Gagal membaca file: ${e.message}`));},[user,profile?.status,isAdmin]);
+ useEffect(()=>{if(!user||!db||(profile?.status!=='approved'&&!isAdmin)){setItems([]);setItemsLoaded(false);return;}setItemsLoaded(false);const q=query(collection(db,'users',user.uid,'items'),orderBy('createdAt','desc'));return onSnapshot(q,s=>{setItems(s.docs.map(d=>({id:d.id,...d.data()})));setItemsLoaded(true);},e=>{setItemsLoaded(true);setError(`Gagal membaca file: ${e.message}`)});},[user,profile?.status,isAdmin]);
+ useEffect(()=>{
+  if(!itemsLoaded||!pendingRestorePreviewIdRef.current)return;
+  const targetId=pendingRestorePreviewIdRef.current;
+  const found=items.find(i=>i.id===targetId)||null;
+  pendingRestorePreviewIdRef.current=null;
+  if(found){
+   setPreviewItem(found);
+   fetchPreviewForItem(found);
+  }else{
+   const current=historyStackRef.current[currentStepRef.current]||createRootNavEntry();
+   if(current.overlay?.type==='preview'&&current.overlay.itemId===targetId){
+    commitNavSnapshot({...current,overlay:null},{replace:true});
+   }
+  }
+ },[itemsLoaded,items]);
  async function refreshDriveStatus(){if(!user||(profile?.status!=='approved'&&!isAdmin))return null;try{const data=await api('/api/drive-status',{method:'GET'});setDriveStatus(data);return data;}catch{return null;}}
  async function refreshMigrationList(){if(!user||(profile?.status!=='approved'&&!isAdmin))return null;try{const data=await api('/api/drive-migrate',{method:'POST',body:JSON.stringify({action:'list'})});setMigrationData(data);return data;}catch(e){setError(e.message);return null;}}
  useEffect(()=>{if(!user||(profile?.status!=='approved'&&!isAdmin)){setDriveStatus({configured:true,connected:false,email:null,needsReconnect:false,reconnectReason:null,stats:null});setMigrationData(null);return;}refreshDriveStatus();},[user,profile?.status,isAdmin]);
@@ -466,7 +554,8 @@ function App(){
   const oauthEmail=params.get('email')||'';
   const oauthErr=params.get('error')||'';
   const currentEntry=historyStackRef.current[currentStepRef.current]||createRootNavEntry();
-  window.history.replaceState({amanAja:true,step:currentStepRef.current},'',`/${buildHashForNavEntry(currentEntry)}`);
+  const basePath=window.location.pathname||'/';
+  window.history.replaceState({amanAja:true,step:currentStepRef.current,entry:currentEntry},'',`${basePath}${buildHashForNavEntry(currentEntry)}`);
   if(oauthOutcome==='success'){
    setError(`Google Drive${oauthEmail?` (${oauthEmail})`:''} berhasil terhubung.`);
    refreshDriveStatus();
@@ -478,7 +567,7 @@ function App(){
  useEffect(()=>{if(!user||!db||(profile?.status!=='approved'&&!isAdmin)){setFolders([]);return;}return onSnapshot(query(collection(db,'users',user.uid,'folders'),orderBy('createdAt','asc')),s=>setFolders(s.docs.map(d=>({id:d.id,...d.data()}))),e=>setError(`Gagal membaca folder: ${e.message}`));},[user,profile?.status,isAdmin]);
  useEffect(()=>{if(!isAdmin||!db){setMemberUsers([]);return;}return onSnapshot(collection(db,'users'),s=>setMemberUsers(s.docs.filter(d=>d.id!==user.uid).map(d=>({uid:d.id,...d.data()})).sort((a,b)=>(b.createdAt?.toMillis?.()||0)-(a.createdAt?.toMillis?.()||0))),e=>setError(`Gagal memuat daftar anggota: ${e.message}`));},[isAdmin]);
  useEffect(()=>{if(!isAdmin||!db){setActivityLogs([]);return;}return onSnapshot(query(collection(db,'activityLogs'),orderBy('createdAt','desc'),limit(100)),snap=>setActivityLogs(snap.docs.map(d=>({id:d.id,...d.data()}))),e=>setError(`Gagal memuat log aktivitas: ${e.message}`));},[isAdmin]);
- async function handleLogout(){try{if(user&&db)await addDoc(collection(db,'activityLogs'),{uid:user.uid,email:user.email||'',event:'logout',sessionId:(()=>{try{return sessionStorage.getItem(`aman-aja-session-${user.uid}`)||''}catch{return ''}})(),createdAt:serverTimestamp()});}catch(e){console.warn('Pencatatan keluar:',e)}finally{clearNavRouteStorage(user?.uid);try{sessionStorage.removeItem(`aman-aja-session-${user?.uid}`)}catch{};try{window.history.replaceState(null,'','/')}catch{};await signOut(auth)}}
+ async function handleLogout(){try{if(user&&db)await addDoc(collection(db,'activityLogs'),{uid:user.uid,email:user.email||'',event:'logout',sessionId:(()=>{try{return sessionStorage.getItem(`aman-aja-session-${user.uid}`)||''}catch{return ''}})(),createdAt:serverTimestamp()});}catch(e){console.warn('Pencatatan keluar:',e)}finally{clearNavRouteStorage(user?.uid);pushedDepthRef.current=0;try{sessionStorage.removeItem(`aman-aja-session-${user?.uid}`)}catch{};window.history.replaceState(null,'',window.location.pathname||'/');await signOut(auth)}}
  const pendingCount=useMemo(()=>memberUsers.filter(x=>x.status==='pending').length,[memberUsers]);
  const visible=useMemo(()=>items.filter(x=>(category==='all'||x.category===category)&&(x.folderId||null)===(currentFolder||null)&&(`${x.name} ${x.category}`.toLowerCase().includes(search.toLowerCase()))),[items,category,currentFolder,search]);
  const visibleFolders=useMemo(()=>folders.filter(f=>(f.parentId||null)===(currentFolder||null)&&(category==='all'?true:f.category===category)&&f.name.toLowerCase().includes(search.toLowerCase())),[folders,currentFolder,category,search]);
@@ -534,12 +623,12 @@ function App(){
  }
  function enqueueUploadFiles(e){const files=Array.from(e.target.files||[]);e.target.value='';enqueueFileList(files);}
  function toggleUploadSelectItem(id){if(uploadBusyRef.current)return;updateQueue(prev=>prev.map(item=>item.id===id&&item.status==='queued'?{...item,selected:item.selected===false}:item));}
- function toggleUploadSelectAll(checked){if(uploadBusyRef.current)return;updateQueue(prev=>prev.map(item=>item.status==='queued'?{...item,selected:Boolean(checked)}:item));}
- async function processUploadQueue(targetIds=null){if(uploadBusyRef.current)return;uploadBusyRef.current=true;cancelAllRef.current=false;setError('');setUploadBusy(true);let success=0,failed=0;const useDrive=Boolean(driveStatus?.connected&&!driveStatus?.needsReconnect);try{const snapshot=uploadQueueRef.current;const queueIds=targetIds?targetIds:snapshot.filter(item=>item.status==='queued'&&item.selected!==false).map(item=>item.id);if(!queueIds.length){setError('Tandai minimal 1 file untuk diunggah.');return;}for(const id of queueIds){const currentItem=uploadQueueRef.current.find(item=>item.id===id);if(!currentItem||currentItem.status!=='queued')continue;if(cancelAllRef.current){updateQueue(prev=>prev.map(item=>item.id===id&&item.status==='queued'?{...item,status:'cancelled',progress:0}:item));continue;}if(currentItem.size>100*1024*1024){failed++;updateQueue(prev=>prev.map(item=>item.id===id?{...item,status:'error',progress:0,error:'Melebihi batas 100 MB'}:item));continue;}updateQueue(prev=>prev.map(item=>item.id===id?{...item,status:'uploading',progress:2,error:''}:item));try{if(useDrive){const driveRes=await uploadFileToMemberDrive(currentItem.file,{category:currentItem.category,folderId:currentItem.folderId,onProgress:(pct)=>updateQueue(prev=>prev.map(item=>item.id===id&&item.status==='uploading'?{...item,progress:pct}:item)),registerAbort:(abortFn)=>activeAbortRef.current.set(id,abortFn)});activeAbortRef.current.delete(id);success++;updateQueue(prev=>prev.map(item=>item.id===id?{...item,status:'success',progress:100,error:'',storageProvider:'google-drive',bytesSaved:driveRes.bytesSaved||0,sha256:driveRes.sha256||null}:item));}else{const result=await uploadPrivateFileWithProgress(currentItem.file,`users/${user.uid}`,{onProgress:(pct)=>updateQueue(prev=>prev.map(item=>item.id===id&&item.status==='uploading'?{...item,progress:pct}:item)),registerAbort:(abortFn)=>activeAbortRef.current.set(id,abortFn)});activeAbortRef.current.delete(id);updateQueue(prev=>prev.map(item=>item.id===id?{...item,status:'saving',progress:98}:item));await addDoc(collection(db,'users',user.uid,'items'),{name:currentItem.name,category:currentItem.category,publicId:result.public_id,resourceType:result.resource_type,format:result.format||'',version:result.version||null,assetType:'authenticated',mimeType:currentItem.mimeType,size:currentItem.size,folderId:currentItem.folderId||null,createdAt:serverTimestamp()});success++;updateQueue(prev=>prev.map(item=>item.id===id?{...item,status:'success',progress:100,error:'',storageProvider:'cloudinary'}:item));}}catch(err){activeAbortRef.current.delete(id);if(err?.name==='AbortError'){updateQueue(prev=>prev.map(item=>item.id===id?{...item,status:'cancelled',progress:0,error:''}:item));}else{failed++;updateQueue(prev=>prev.map(item=>item.id===id?{...item,status:'error',progress:0,error:err?.message||'Gagal mengunggah file.'}:item));if(/dicabut|kedaluwarsa|hubungkan kembali/i.test(err?.message||'')){refreshDriveStatus();}}}}if(success>0||failed>0){setError(failed?`${success} file berhasil, ${failed} gagal diunggah.`:`${success} file berhasil diunggah${useDrive?' ke Google Drive':''}.`);if(useDrive)refreshDriveStatus();}}finally{uploadBusyRef.current=false;setUploadBusy(false);}}
+ function toggleUploadSelectAll(){if(uploadBusyRef.current)return;updateQueue(prev=>{const queued=prev.filter(item=>item.status==='queued');const allSelected=queued.length>0&&queued.every(item=>item.selected!==false);return prev.map(item=>item.status==='queued'?{...item,selected:!allSelected}:item);});}
+ async function processUploadQueue(targetIds=null){if(uploadBusyRef.current)return;uploadBusyRef.current=true;cancelAllRef.current=false;setError('');setUploadBusy(true);let success=0,failed=0;const useDrive=Boolean(driveStatus?.connected&&!driveStatus?.needsReconnect);try{const snapshot=uploadQueueRef.current;const queueIds=targetIds?targetIds:snapshot.filter(item=>item.status==='queued'&&item.selected!==false).map(item=>item.id);for(const id of queueIds){const currentItem=uploadQueueRef.current.find(item=>item.id===id);if(!currentItem||currentItem.status!=='queued')continue;if(cancelAllRef.current){updateQueue(prev=>prev.map(item=>item.id===id&&item.status==='queued'?{...item,status:'cancelled',progress:0}:item));continue;}if(currentItem.size>100*1024*1024){failed++;updateQueue(prev=>prev.map(item=>item.id===id?{...item,status:'error',progress:0,error:'Melebihi batas 100 MB'}:item));continue;}updateQueue(prev=>prev.map(item=>item.id===id?{...item,status:'uploading',progress:2,error:''}:item));try{if(useDrive){const driveRes=await uploadFileToMemberDrive(currentItem.file,{category:currentItem.category,folderId:currentItem.folderId,onProgress:(pct)=>updateQueue(prev=>prev.map(item=>item.id===id&&item.status==='uploading'?{...item,progress:pct}:item)),registerAbort:(abortFn)=>activeAbortRef.current.set(id,abortFn)});activeAbortRef.current.delete(id);success++;updateQueue(prev=>prev.map(item=>item.id===id?{...item,status:'success',progress:100,error:'',storageProvider:'google-drive',bytesSaved:driveRes.bytesSaved||0,sha256:driveRes.sha256||null}:item));}else{const result=await uploadPrivateFileWithProgress(currentItem.file,`users/${user.uid}`,{onProgress:(pct)=>updateQueue(prev=>prev.map(item=>item.id===id&&item.status==='uploading'?{...item,progress:pct}:item)),registerAbort:(abortFn)=>activeAbortRef.current.set(id,abortFn)});activeAbortRef.current.delete(id);updateQueue(prev=>prev.map(item=>item.id===id?{...item,status:'saving',progress:98}:item));await addDoc(collection(db,'users',user.uid,'items'),{name:currentItem.name,category:currentItem.category,publicId:result.public_id,resourceType:result.resource_type,format:result.format||'',version:result.version||null,assetType:'authenticated',mimeType:currentItem.mimeType,size:currentItem.size,folderId:currentItem.folderId||null,createdAt:serverTimestamp()});success++;updateQueue(prev=>prev.map(item=>item.id===id?{...item,status:'success',progress:100,error:'',storageProvider:'cloudinary'}:item));}}catch(err){activeAbortRef.current.delete(id);if(err?.name==='AbortError'){updateQueue(prev=>prev.map(item=>item.id===id?{...item,status:'cancelled',progress:0,error:''}:item));}else{failed++;updateQueue(prev=>prev.map(item=>item.id===id?{...item,status:'error',progress:0,error:err?.message||'Gagal mengunggah file.'}:item));if(/dicabut|kedaluwarsa|hubungkan kembali/i.test(err?.message||'')){refreshDriveStatus();}}}}if(success>0||failed>0){setError(failed?`${success} file berhasil, ${failed} gagal diunggah.`:`${success} file berhasil diunggah${useDrive?' ke Google Drive':''}.`);if(useDrive)refreshDriveStatus();}}finally{uploadBusyRef.current=false;setUploadBusy(false);}}
  function cancelQueuedItem(id){const target=uploadQueueRef.current.find(item=>item.id===id);if(!target)return;if(target.status==='uploading'){activeAbortRef.current.get(id)?.();return;}if(target.status==='queued'){if(!uploadBusyRef.current){updateQueue(prev=>prev.filter(item=>item.id!==id));}else{updateQueue(prev=>prev.map(item=>item.id===id?{...item,status:'cancelled',progress:0}:item));}}}
  function cancelAllUploads(){cancelAllRef.current=true;activeAbortRef.current.forEach(abortFn=>{try{abortFn()}catch{}});activeAbortRef.current.clear();updateQueue(prev=>prev.map(item=>(item.status==='queued'||item.status==='uploading')?{...item,status:'cancelled',progress:0}:item));}
- function retryQueuedItem(id){if(uploadBusyRef.current)return;updateQueue(prev=>prev.map(item=>item.id===id?{...item,status:'queued',selected:true,progress:0,error:''}:item));setTimeout(()=>processUploadQueue([id]),0);}
- function retryAllFailed(){if(uploadBusyRef.current)return;const retryIds=uploadQueueRef.current.filter(item=>item.status==='error'||item.status==='cancelled').map(item=>item.id);if(!retryIds.length)return;updateQueue(prev=>prev.map(item=>retryIds.includes(item.id)?{...item,status:'queued',selected:true,progress:0,error:''}:item));setTimeout(()=>processUploadQueue(retryIds),0);}
+ function retryQueuedItem(id){if(uploadBusyRef.current)return;updateQueue(prev=>prev.map(item=>item.id===id?{...item,selected:true,status:'queued',progress:0,error:''}:item));setTimeout(()=>processUploadQueue([id]),0);}
+ function retryAllFailed(){if(uploadBusyRef.current)return;const retryIds=uploadQueueRef.current.filter(item=>item.status==='error'||item.status==='cancelled').map(item=>item.id);if(!retryIds.length)return;updateQueue(prev=>prev.map(item=>retryIds.includes(item.id)?{...item,selected:true,status:'queued',progress:0,error:''}:item));setTimeout(()=>processUploadQueue(retryIds),0);}
  function clearFinishedUploads(){if(uploadBusyRef.current)return;updateQueue(prev=>prev.filter(item=>item.status!=='success'));}
  async function openDriveManager(){openOverlay({type:'drive'},{replaceTypes:['menu']});setDriveBusy(true);try{await refreshDriveStatus();await refreshMigrationList();}finally{setDriveBusy(false);}}
  async function connectGoogleDrive(forceConsent=false){
@@ -593,97 +682,82 @@ function App(){
  async function openInAppPreview(item){
   if(!item)return;
   previewItemCacheRef.current.set(item.id,item);
-  activePreviewIdRef.current=item.id;
   openOverlay({type:'preview',itemId:item.id},{replaceTypes:['action']});
-  if(item.publicId||item.driveFileId){
-   setPreviewMeta({loading:true,url:'',error:''});
-   try{
-    const {url}=await api('/api/file-url',{method:'POST',body:JSON.stringify({itemId:item.id,mode:'preview'})});
-    if(activePreviewIdRef.current===item.id){
-     setPreviewMeta({loading:false,url,error:''});
-    }
-   }catch(e){
-    if(activePreviewIdRef.current===item.id){
-     setPreviewMeta({loading:false,url:'',error:e.message||'Gagal memuat pratinjau file.'});
-    }
-   }
-  }else{
-   setPreviewMeta({loading:false,url:item.url||'',error:''});
-  }
+  await fetchPreviewForItem(item);
  }
  async function openPaymentProof(target){try{const {url}=await api('/api/payment-proof-url',{method:'POST',body:JSON.stringify({userId:target.uid})});window.open(url,'_blank','noopener,noreferrer');}catch(e){setError(e.message)}}
  async function addTextItem(e){e.preventDefault();try{if(modal==='link'){if(!/^https?:\/\//i.test(linkUrl))throw Error('Tautan harus diawali http:// atau https://');await addDoc(collection(db,'users',user.uid,'items'),{name:linkTitle,category:'link',url:linkUrl,folderId:currentFolder||null,createdAt:serverTimestamp()});setLinkTitle('');setLinkUrl('');}else{await addDoc(collection(db,'users',user.uid,'items'),{name:noteTitle,description:noteBody,category:'note',folderId:currentFolder||null,createdAt:serverTimestamp()});setNoteTitle('');setNoteBody('')}closeTopOverlay('modal');}catch(e){setError(e.message)}}
  async function createFolder(e){e.preventDefault();if(!folderName.trim())return;try{const parent=folders.find(f=>f.id===currentFolder);const folderCategory=parent?.category||category;await addDoc(collection(db,'users',user.uid,'folders'),{name:folderName.trim(),category:folderCategory==='all'?'all':folderCategory,parentId:currentFolder||null,createdAt:serverTimestamp()});setFolderName('');closeTopOverlay('modal');}catch(e){setError(`Folder gagal dibuat: ${e.message}`)}}
  async function removeItem(item){if(!confirm(`Hapus “${item.name}”?`))return;try{if(item.publicId)await api('/api/cloudinary-delete',{method:'POST',body:JSON.stringify({itemId:item.id})});await deleteDoc(doc(db,'users',user.uid,'items',item.id));if(activePreviewIdRef.current===item.id)closeTopOverlay('preview');}catch(e){setError(e.message)}}
- async function removeFolder(folder){const hasChildren=folders.some(f=>f.parentId===folder.id)||items.some(i=>i.folderId===folder.id);if(hasChildren)return setError('Folder belum kosong. Pindahkan atau hapus isinya terlebih dahulu.');if(!confirm(`Hapus folder “${folder.name}”?`))return;await deleteDoc(doc(db,'users',user.uid,'folders',folder.id));}
- async function shareItem(item){try{let url=item.url||'';let text=item.description||'';if(item.publicId||item.driveFileId){const result=await api('/api/file-url',{method:'POST',body:JSON.stringify({itemId:item.id,mode:'download'})});url=new URL(result.url,window.location.origin).href;text='Tautan privat AMAN AJA ini berlaku sekitar 5 menit.';}if(navigator.share){await navigator.share({title:item.name,text,url});}else if(navigator.clipboard?.writeText){await navigator.clipboard.writeText(url||text||item.name);setError(url?'Tautan sementara disalin.':'Isi berhasil disalin.');}else{window.prompt('Salin tautan atau isi berikut:',url||text||item.name);}}catch(e){if(e.name!=='AbortError')setError(`Gagal membagikan file: ${e.message}`)}}
- async function copyItem(item){try{let value;if(item.publicId||item.driveFileId){const {url}=await api('/api/file-url',{method:'POST',body:JSON.stringify({itemId:item.id,mode:'download'})});value=new URL(url,window.location.origin).href;}else value=item.url||item.description||item.name;if(!navigator.clipboard?.writeText)throw new Error('Fitur salin tidak didukung browser ini.');await navigator.clipboard.writeText(value);setError('Berhasil disalin.');}catch(e){setError(`Gagal menyalin: ${e.message}`)}}
- async function renameItem(item){const next=window.prompt('Masukkan nama baru:',item.name||'');if(next===null)return;const name=next.trim();if(!name||name===item.name)return;if(name.length>180){setError('Nama maksimal 180 karakter.');return;}try{await updateDoc(doc(db,'users',user.uid,'items',item.id),{name});setError('Nama file berhasil diubah.');}catch(e){setError(`Gagal mengubah nama: ${e.message}`)}}
+ function enterSelectionMode(initialItemId=null){
+  const next=new Set();
+  if(initialItemId)next.add(initialItemId);
+  setSelectedItemIds(next);
+  setSelectionMode(true);
+  if(!selectionModeRef.current){
+   openOverlay({type:'select'},{replaceTypes:['action']});
+  }
+ }
+ function exitSelectionMode(){
+  setSelectionMode(false);
+  setSelectedItemIds(new Set());
+  if(historyStackRef.current[currentStepRef.current]?.overlay?.type==='select'){
+   closeTopOverlay('select');
+  }
+ }
+ function toggleSelectVaultItem(itemId){
+  setSelectedItemIds(prev=>{
+   const next=new Set(prev);
+   if(next.has(itemId))next.delete(itemId);
+   else next.add(itemId);
+   return next;
+  });
+ }
+ function toggleSelectAllVisible(){
+  const visibleIds=visible.map(x=>x.id);
+  if(!visibleIds.length)return;
+  setSelectedItemIds(prev=>{
+   const allPicked=visibleIds.every(id=>prev.has(id));
+   if(allPicked)return new Set();
+   return new Set(visibleIds);
+  });
+ }
  async function removeSelectedItems(){
-  if(bulkDeleteBusy||!selectedItemIds.length)return;
-  const targets=itemsRef.current.filter(i=>selectedItemIds.includes(i.id));
-  if(!targets.length){closeTopOverlay('select');return;}
-  if(!confirm(`Hapus ${targets.length} file yang ditandai? Tindakan ini tidak dapat dibatalkan.`))return;
+  if(bulkDeleteBusy)return;
+  const targets=itemsRef.current.filter(x=>selectedItemIds.has(x.id));
+  if(!targets.length)return;
+  if(!confirm(`Hapus ${targets.length} file yang dipilih? Tindakan ini tidak dapat dibatalkan.`))return;
   setBulkDeleteBusy(true);
-  setError('');
   let deleted=0,failed=0;
   try{
    for(const item of targets){
     try{
-     if(item.publicId){
-      await api('/api/cloudinary-delete',{method:'POST',body:JSON.stringify({itemId:item.id})});
-     }
+     if(item.publicId)await api('/api/cloudinary-delete',{method:'POST',body:JSON.stringify({itemId:item.id})});
      await deleteDoc(doc(db,'users',user.uid,'items',item.id));
      deleted++;
     }catch{
      failed++;
     }
    }
-   setError(failed?`${deleted} file berhasil dihapus, ${failed} gagal dihapus.`:`${deleted} file berhasil dihapus.`);
-   closeTopOverlay('select');
+   if(failed){
+    setError(`${deleted} file dihapus, ${failed} file gagal dihapus.`);
+   }else{
+    setError(`${deleted} file berhasil dihapus.`);
+   }
+   exitSelectionMode();
   }finally{
    setBulkDeleteBusy(false);
   }
  }
- function enterSelectionMode(initialItem=null){
-  const startId=initialItem?.id;
-  if(!selectionModeRef.current){
-   openOverlay({type:'select'},{replaceTypes:['action']});
-  }
-  setSelectionMode(true);
-  if(startId){
-   setSelectedItemIds(prev=>prev.includes(startId)?prev:[...prev,startId]);
-  }
- }
- function toggleSelectVaultItem(id){
-  if(!id)return;
-  setSelectedItemIds(prev=>prev.includes(id)?prev.filter(x=>x!==id):[...prev,id]);
- }
- function toggleSelectAllVisible(){
-  const visibleIds=visible.map(i=>i.id);
-  if(!visibleIds.length)return;
-  const allSelected=visibleIds.every(id=>selectedItemIds.includes(id));
-  setSelectedItemIds(allSelected?[]:visibleIds);
- }
- function startItemLongPress(item){
-  longPressTriggered.current=false;
-  clearTimeout(longPressTimer.current);
-  longPressTimer.current=setTimeout(()=>{
-   longPressTriggered.current=true;
-   try{navigator.vibrate?.(25);}catch{}
-   enterSelectionMode(item);
-  },480);
- }
+ async function removeFolder(folder){const hasChildren=folders.some(f=>f.parentId===folder.id)||items.some(i=>i.folderId===folder.id);if(hasChildren)return setError('Folder belum kosong. Pindahkan atau hapus isinya terlebih dahulu.');if(!confirm(`Hapus folder “${folder.name}”?`))return;await deleteDoc(doc(db,'users',user.uid,'folders',folder.id));}
+ async function shareItem(item){try{let url=item.url||'';let text=item.description||'';if(item.publicId||item.driveFileId){const result=await api('/api/file-url',{method:'POST',body:JSON.stringify({itemId:item.id,mode:'download'})});url=new URL(result.url,window.location.origin).href;text='Tautan privat AMAN AJA ini berlaku sekitar 5 menit.';}if(navigator.share){await navigator.share({title:item.name,text,url});}else if(navigator.clipboard?.writeText){await navigator.clipboard.writeText(url||text||item.name);setError(url?'Tautan sementara disalin.':'Isi berhasil disalin.');}else{window.prompt('Salin tautan atau isi berikut:',url||text||item.name);}}catch(e){if(e.name!=='AbortError')setError(`Gagal membagikan file: ${e.message}`)}}
+ async function copyItem(item){try{let value;if(item.publicId||item.driveFileId){const {url}=await api('/api/file-url',{method:'POST',body:JSON.stringify({itemId:item.id,mode:'download'})});value=new URL(url,window.location.origin).href;}else value=item.url||item.description||item.name;if(!navigator.clipboard?.writeText)throw new Error('Fitur salin tidak didukung browser ini.');await navigator.clipboard.writeText(value);setError('Berhasil disalin.');}catch(e){setError(`Gagal menyalin: ${e.message}`)}}
+ async function renameItem(item){const next=window.prompt('Masukkan nama baru:',item.name||'');if(next===null)return;const name=next.trim();if(!name||name===item.name)return;if(name.length>180){setError('Nama maksimal 180 karakter.');return;}try{await updateDoc(doc(db,'users',user.uid,'items',item.id),{name});setError('Nama file berhasil diubah.');}catch(e){setError(`Gagal mengubah nama: ${e.message}`)}}
+ function startItemLongPress(item){longPressTriggered.current=false;clearTimeout(longPressTimer.current);longPressTimer.current=setTimeout(()=>{longPressTriggered.current=true;try{navigator.vibrate?.(25)}catch{};enterSelectionMode(item.id)},480)}
  function cancelItemLongPress(){clearTimeout(longPressTimer.current)}
- function openItemFromCard(item){
-  if(longPressTriggered.current){longPressTriggered.current=false;return;}
-  if(selectionModeRef.current){
-   toggleSelectVaultItem(item.id);
-   return;
-  }
-  openInAppPreview(item);
- }
+ function openItemFromCard(item){if(longPressTriggered.current){longPressTriggered.current=false;return;}if(selectionModeRef.current){toggleSelectVaultItem(item.id);return;}openInAppPreview(item);}
  async function changeMemberStatus(target,action){if(!isAdmin||!target?.uid)return;const labels={activate:'mengaktifkan',disable:'menonaktifkan',reject:'menolak'};if(!confirm(`Yakin ingin ${labels[action]||'mengubah status'} anggota ${target.email||target.uid}?`))return;setBusy(true);setError('');try{await api('/api/member-status',{method:'POST',body:JSON.stringify({memberUid:target.uid,action})});setError(`Status anggota ${target.email||target.uid} berhasil diperbarui.`);}catch(e){setError(`Gagal mengubah status anggota: ${e.message}`)}finally{setBusy(false)}}
+ if(!authReady)return <main className="auth-wrap"><section className="auth-card status-card"><div className="brand-icon"><Shield size={42}/></div><h2>Memuat brankas...</h2><p className="muted">Memeriksa sesi masuk Anda.</p></section></main>;
  if(!user)return <main className="auth-wrap"><section className="auth-card"><div className="brand-icon"><Shield size={46}/></div><h1>AMAN<br/>AJA</h1><p className="muted intro">Brankas digital pribadi untuk menyimpan semua hal penting Anda.</p>{!firebaseReady&&<div className="notice">Hubungkan Firebase terlebih dahulu. Panduan tersedia di README.</div>}<form onSubmit={submitAuth}>{authMode==='register'&&<><label>NAMA LENGKAP</label><div className="field"><Users/><input type="text" placeholder="Nama lengkap anggota" value={fullName} onChange={e=>setFullName(e.target.value)} maxLength="80" required/></div></>}<label>ALAMAT EMAIL</label><div className="field"><Mail/><input type="email" placeholder="nama@email.com" value={email} onChange={e=>setEmail(e.target.value)} required/></div><label>KATA SANDI</label><div className="field"><Lock/><input type={showPass?'text':'password'} placeholder="Minimal 6 karakter" value={password} onChange={e=>setPassword(e.target.value)} minLength="6" required/><button type="button" className="icon-btn" onClick={()=>setShowPass(!showPass)}>{showPass?<EyeOff/>:<Eye/>}</button></div>{authMode==='login'&&<button type="button" className="forgot" onClick={resetPassword}>LUPA PASSWORD?</button>}{error&&<p className="error">{error}</p>}<button className="primary full" disabled={busy}>{busy?'Memproses...':authMode==='login'?'MASUK KE BRANKAS':'DAFTAR Rp50.000'}</button></form><div className="or">KEANGGOTAAN Rp50.000</div><p className="muted small-center">Pendaftaran baru menunggu verifikasi pembayaran dan persetujuan pemilik.</p><button className="switch" onClick={()=>{setAuthMode(authMode==='login'?'register':'login');setError('')}}>{authMode==='login'?'Belum punya akun? Daftar':'Sudah punya akun? Masuk'}</button></section></main>;
  if(!profileLoaded)return <main className="auth-wrap"><section className="auth-card status-card"><h2>Memuat akun...</h2><p className="muted">Memeriksa profil dan status keanggotaan.</p></section></main>;
  if(!profile&&!isAdmin)return <main className="auth-wrap"><section className="auth-card status-card"><h2>Profil akun tidak ditemukan</h2><p className="muted">Data akun belum tersedia di Firestore. Silakan keluar dan hubungi pemilik aplikasi.</p><button className="primary full" onClick={handleLogout}>Keluar</button></section></main>;
@@ -691,27 +765,24 @@ function App(){
  if(profile?.status==='disabled'&&!isAdmin)return <main className="auth-wrap"><section className="auth-card status-card"><div className="brand-icon"><Ban size={42}/></div><h1>AKUN DINONAKTIFKAN</h1><p className="muted intro">Akses keanggotaan ini sedang dinonaktifkan oleh pemilik AMAN AJA. File Anda tetap tersimpan, tetapi tidak dapat diakses selama akun nonaktif.</p><button className="primary full" onClick={handleLogout}>KELUAR</button></section></main>;
  if(profile?.status==='rejected'&&!isAdmin)return <main className="auth-wrap"><section className="auth-card status-card"><div className="brand-icon"><Ban size={42}/></div><h1>PENDAFTARAN<br/>DITOLAK</h1><p className="muted intro">Pendaftaran akun ini belum disetujui. Silakan hubungi pemilik aplikasi untuk informasi lebih lanjut.</p><button className="primary full" onClick={handleLogout}>KELUAR</button></section></main>;
  if(profile?.status!=='approved'&&!isAdmin)return <main className="auth-wrap"><section className="auth-card status-card"><h2>Status akun belum aktif</h2><p className="muted">Status: {profile?.status||'belum tersedia'}. Silakan keluar dan hubungi pemilik aplikasi jika status ini tidak sesuai.</p><button className="primary full" onClick={handleLogout}>Keluar</button></section></main>;
- const currentFolderData=folders.find(f=>f.id===currentFolder); const currentFolderName=currentFolderData?.name; const isDashboardView=activeView==='vault'&&category==='all'&&!currentFolder; const folderTrail=[]; let trailId=currentFolder; while(trailId){const node=folders.find(f=>f.id===trailId);if(!node)break;folderTrail.unshift(node);trailId=node.parentId||null;} const trailCategory=folderTrail.find(f=>f.category&&f.category!=='all')?.category; const breadcrumbCategory=trailCategory||category; const breadcrumbCategoryName=breadcrumbCategory==='all'?'':(categories.find(c=>c.id===breadcrumbCategory)?.name||''); const breadcrumbParts=['Semua kategori']; if(breadcrumbCategoryName)breadcrumbParts.push(breadcrumbCategoryName); folderTrail.forEach(f=>breadcrumbParts.push(f.name)); const pageTitle=activeView==='members'?'Anggota':(currentFolderName||categories.find(c=>c.id===category)?.name||(isAdmin?'Brankas Pemilik':'Dasbor Utama')); const previewKind=resolvePreviewKind(previewItem);
+ const currentFolderData=folders.find(f=>f.id===currentFolder); const currentFolderName=currentFolderData?.name; const isDashboardView=activeView==='vault'&&category==='all'&&!currentFolder; const folderTrail=[]; let trailId=currentFolder; while(trailId){const node=folders.find(f=>f.id===trailId);if(!node)break;folderTrail.unshift(node);trailId=node.parentId||null;} const trailCategory=folderTrail.find(f=>f.category&&f.category!=='all')?.category; const breadcrumbCategory=trailCategory||category; const breadcrumbCategoryName=breadcrumbCategory==='all'?'':(categories.find(c=>c.id===breadcrumbCategory)?.name||''); const breadcrumbParts=['Semua kategori']; if(breadcrumbCategoryName)breadcrumbParts.push(breadcrumbCategoryName); folderTrail.forEach(f=>breadcrumbParts.push(f.name)); const pageTitle=activeView==='members'?'Anggota':(currentFolderName||categories.find(c=>c.id===category)?.name||(isAdmin?'Brankas Pemilik':'Dasbor Utama')); const previewKind=resolvePreviewKind(previewItem); const allVisibleSelected=visible.length>0&&visible.every(x=>selectedItemIds.has(x.id)); const selectedCount=selectedItemIds.size;
  return <div className="app-shell"><aside className={`sidebar ${mobileMenu?'open':''}`}><div className="side-brand"><div className="small-shield"><Shield/></div><b>AMAN AJA</b><button className="close-menu" onClick={()=>closeTopOverlay('menu')}><X/></button></div><div className="side-user"><div className="avatar">{user.email?.[0]?.toUpperCase()}</div><div><b>{isAdmin?'Pemilik Aplikasi':'Akun Saya'}</b><small>{user.email}</small></div></div>{category==='all'&&activeView==='vault'&&<div className="profile-view-toggle"><span>Tampilan kategori</span><div className="view-toggle"><button className={viewMode==='grid'?'selected':''} onClick={()=>setViewMode('grid')} title="Tampilan Grid"><LayoutGrid/></button><button className={viewMode==='list'?'selected':''} onClick={()=>setViewMode('list')} title="Tampilan List"><List/></button></div></div>}<p className="nav-label">MENU BRANKAS</p>{categories.map(c=>{const Icon=c.icon;return <button key={c.id} className={`nav-item ${activeView==='vault'&&category===c.id?'active':''}`} onClick={()=>navigateApp({activeView:'vault',category:c.id,currentFolder:null})}><Icon size={19}/><span>{c.name}</span><small>{counts[c.id]||0}</small></button>})}<button type="button" className="nav-item drive-nav-item" disabled={driveBusy} onClick={handleDriveTrigger}><HardDrive size={19}/><span>{driveStatus.needsReconnect?'Hubungkan Ulang Drive':driveStatus.connected?'Google Drive':'Hubungkan Google Drive'}</span><small className={`drive-nav-badge ${driveStatus.needsReconnect?'is-warn':driveStatus.connected?'is-on':''}`}>{driveBusy?'...':driveStatus.needsReconnect?'Perbarui':driveStatus.connected?'Terhubung':'1-Klik'}</small></button>{isAdmin&&<button className={`nav-item ${activeView==='members'?'active':''}`} onClick={()=>navigateApp({activeView:'members'})}><Users size={19}/><span>Anggota</span><small>{memberUsers.length}</small></button>}<div className="side-bottom"><div className="secure"><Shield/><b>Keamanan Terjamin</b><small>Ruang penyimpanan privat Anda.</small></div><button className="logout" onClick={handleLogout}><LogOut/> Keluar</button></div></aside>
- <main className="main"><header className="topbar"><button className="menu-btn" onClick={openMobileMenu}><Menu/></button><div><b>{pageTitle}</b><small>{activeView==='members'?'Pengelolaan keanggotaan':(category!=='all'||currentFolder)?'Penjelajah file AMAN AJA':'Selamat datang di AMAN AJA'}</small></div><button type="button" className="theme-toggle" onClick={toggleTheme} title={theme==='dark'?'Gunakan mode cerah':'Gunakan mode gelap'} aria-label={theme==='dark'?'Gunakan mode cerah':'Gunakan mode gelap'}>{theme==='dark'?<Sun size={18}/>:<Moon size={18}/>}<span>{theme==='dark'?'Cerah':'Gelap'}</span></button><button type="button" className="global-search-toggle" onClick={openGlobalSearch} title="Cari di seluruh brankas" aria-label="Cari di seluruh brankas"><Search size={19}/></button><div className="top-avatar">{user.email?.[0]?.toUpperCase()}</div></header>{globalSearchOpen&&<div className="global-search-layer" onClick={()=>closeTopOverlay('search')}><section className="global-search-panel" role="dialog" aria-modal="true" aria-label="Pencarian seluruh brankas" onClick={e=>e.stopPropagation()}><div className="global-search-input-wrap"><Search size={20}/><input autoFocus value={globalSearchQuery} onChange={e=>setGlobalSearchQuery(e.target.value)} placeholder="Cari foto, video, dokumen, folder..."/><button type="button" onClick={()=>closeTopOverlay('search')} aria-label="Tutup pencarian"><X size={18}/></button></div>{!globalSearchQuery.trim()?<div className="global-search-hint">Cari nama file atau folder di seluruh brankas Anda.</div>:globalSearchResults.length===0?<div className="global-search-empty">Tidak ada file atau folder bernama “{globalSearchQuery}”.</div>:<div className="global-search-results">{globalSearchResults.map(result=><button type="button" className="global-search-result" key={`${result.type}-${result.id}`} onClick={()=>openGlobalSearchResult(result)}><span className={`global-search-result-icon is-3d ${result.type==='folder'?'is-folder':''}`}><Vault3DIcon kind={result.type==='folder'?'folder':resolveIconKind(result.item)} size={32}/></span><span className="global-search-result-text"><b>{result.name}</b><small>{result.type==='folder'?'Folder':result.detail} · {result.location}</small></span><ChevronRight size={17}/></button>)}</div>}</section></div>}<section className="content">{error&&<div className={`toast-notice ${/gagal|kendala|error|tidak dapat|dicabut|kedaluwarsa|melebihi/i.test(error)?'toast-error':'toast-success'}`} role="status">{error}</div>}{driveStatus.needsReconnect&&<div className="drive-reconnect-alert" role="alert"><AlertCircle size={18}/><div><b>Koneksi Google Drive perlu diperbarui</b><small>{driveStatus.reconnectReason||'Token Google Drive dicabut atau tidak dapat diperbarui.'}</small></div><button type="button" className="upload-btn" disabled={driveBusy} onClick={()=>connectGoogleDrive(true)}>{driveBusy?'Menghubungkan...':'Hubungkan Kembali'}</button></div>}
+ <main className="main"><header className="topbar"><button className="menu-btn" onClick={openMobileMenu}><Menu/></button><div><b>{pageTitle}</b><small>{activeView==='members'?'Pengelolaan keanggotaan':(category!=='all'||currentFolder)?'Penjelajah file AMAN AJA':'Selamat datang di AMAN AJA'}</small></div><button type="button" className="theme-toggle" onClick={toggleTheme} title={theme==='dark'?'Gunakan mode cerah':'Gunakan mode gelap'} aria-label={theme==='dark'?'Gunakan mode cerah':'Gunakan mode gelap'}>{theme==='dark'?<Sun size={18}/>:<Moon size={18}/>}<span>{theme==='dark'?'Cerah':'Gelap'}</span></button><button type="button" className="global-search-toggle" onClick={openGlobalSearch} title="Cari di seluruh brankas" aria-label="Cari di seluruh brankas"><Search size={19}/></button><div className="top-avatar">{user.email?.[0]?.toUpperCase()}</div></header>{globalSearchOpen&&<div className="global-search-layer" onClick={()=>closeTopOverlay('search')}><section className="global-search-panel" role="dialog" aria-modal="true" aria-label="Pencarian seluruh brankas" onClick={e=>e.stopPropagation()}><div className="global-search-input-wrap"><Search size={20}/><input autoFocus value={globalSearchQuery} onChange={e=>setGlobalSearchQuery(e.target.value)} placeholder="Cari foto, video, dokumen, folder..."/><button type="button" onClick={()=>closeTopOverlay('search')} aria-label="Tutup pencarian"><X size={18}/></button></div>{!globalSearchQuery.trim()?<div className="global-search-hint">Cari nama file atau folder di seluruh brankas Anda.</div>:globalSearchResults.length===0?<div className="global-search-empty">Tidak ada file atau folder bernama “{globalSearchQuery}”.</div>:<div className="global-search-results">{globalSearchResults.map(result=><button type="button" className="global-search-result" key={`${result.type}-${result.id}`} onClick={()=>openGlobalSearchResult(result)}><span className={`global-search-result-icon is-3d ${result.type==='folder'?'is-folder':''}`}><Vault3DIcon kind={result.type==='folder'?'folder':resolveIconKind(result.item)} size={34}/></span><span className="global-search-result-text"><b>{result.name}</b><small>{result.type==='folder'?'Folder':result.detail} · {result.location}</small></span><ChevronRight size={17}/></button>)}</div>}</section></div>}<section className={`content${selectionMode?' has-selection-bar':''}`}>{error&&<div className={`toast-notice ${/gagal|kendala|error|tidak dapat|dicabut|kedaluwarsa|melebihi/i.test(error)?'toast-error':'toast-success'}`} role="status">{error}</div>}{driveStatus.needsReconnect&&<div className="drive-reconnect-alert" role="alert"><AlertCircle size={18}/><div><b>Koneksi Google Drive perlu diperbarui</b><small>{driveStatus.reconnectReason||'Token Google Drive dicabut atau tidak dapat diperbarui.'}</small></div><button type="button" className="upload-btn" disabled={driveBusy} onClick={()=>connectGoogleDrive(true)}>{driveBusy?'Menghubungkan...':'Hubungkan Kembali'}</button></div>}
  {activeView==='members'&&isAdmin?<><div className="folder-breadcrumb category-breadcrumb"><button type="button" className="back-folder" onClick={goBackInApp}><ArrowLeft size={16}/> Kembali</button><span>Dasbor Utama / Anggota</span></div><div className="section-head file-head"><div><h3>Daftar Anggota</h3><p>{memberUsers.length} akun terdaftar · {memberUsers.filter(x=>x.status==='approved').length} aktif · {memberUsers.filter(x=>x.status==='disabled').length} nonaktif · {pendingCount} menunggu.</p></div></div>{memberUsers.length===0?<div className="empty"><Users size={38}/><b>Belum ada anggota terdaftar</b></div>:<div className="file-list">{memberUsers.map(p=>{const statusLabel=p.status==='approved'?'Aktif':p.status==='disabled'?'Nonaktif':p.status==='pending'?'Menunggu persetujuan':p.status==='rejected'?'Ditolak':'Belum lengkap';const statusClass=p.status==='approved'?'member-active':p.status==='disabled'?'member-disabled':p.status==='pending'?'member-pending':'member-rejected';return <article className="file-row admin-row member-row" key={p.uid}><div className="file-type"><Users/></div><div className="file-info"><b>{p.displayName||p.name||p.email||'Anggota tanpa nama'}</b><small>{p.email||'Email tidak tersedia'}</small><small className={`member-status ${statusClass}`}>{statusLabel}</small><small>Biaya pendaftaran Rp50.000 · {p.paymentProofPublicId?'Bukti pembayaran tersedia':'Belum ada bukti pembayaran'}</small>{p.paymentProofPublicId&&<button type="button" onClick={()=>openPaymentProof(p)}>Lihat bukti pembayaran</button>}</div><div className="member-controls">{(p.status==='pending'||p.status==='disabled'||p.status==='rejected')&&<button type="button" className="member-action activate" disabled={busy} onClick={()=>changeMemberStatus(p,'activate')}><Check size={15}/>{p.status==='pending'?'Setujui & Aktifkan':'Aktifkan'}</button>}{p.status==='approved'&&<button type="button" className="member-action deactivate" disabled={busy} onClick={()=>changeMemberStatus(p,'disable')}><Ban size={15}/> Nonaktifkan</button>}{p.status==='pending'&&<button type="button" className="member-action reject" disabled={busy} onClick={()=>changeMemberStatus(p,'reject')}><X size={15}/> Tolak</button>}</div></article>})}</div>}<div className="notice">Hanya pemilik yang dapat melihat daftar anggota dan riwayat aktivitas. Anggota nonaktif tidak dapat masuk atau mengakses file, dan file mereka tidak dihapus.</div><div className="section-head file-head" style={{marginTop:28}}><div><h3>Log Aktivitas Masuk & Keluar</h3><p>Riwayat 100 aktivitas terbaru seluruh akun.</p></div></div>{activityLogs.length===0?<div className="empty"><Clock size={34}/><b>Belum ada aktivitas tercatat</b><small>Riwayat login dan logout akan muncul di sini.</small></div>:<div className="file-list">{activityLogs.map(log=><article className="file-row" key={log.id}><div className="file-type">{log.event==='login'?<CheckCircle2 style={{color:'#16a34a'}}/>:<LogOut style={{color:'#64748b'}}/>}</div><div className="file-info"><b>{log.email||log.uid||'Akun'}</b><small>{log.event==='login'?'Masuk ke AMAN AJA':'Keluar dari AMAN AJA'}</small></div><div style={{marginLeft:'auto',textAlign:'right',fontSize:12,color:'var(--muted,#7b8497)'}}>{formatActivityDate(log.createdAt)}</div></article>)}</div>}</>:isDashboardView?<>
  <div className="welcome"><div><span className="eyebrow">BRANKAS DIGITAL PRIBADI</span><h2>Aman tersimpan,<br/><em>tenang setiap saat.</em></h2><p>Kelola file, folder, dan dokumen penting Anda.</p></div><div className="welcome-shield"><Shield size={76}/></div></div>
  <div className="section-head"><div><h3>Brankas Anda</h3><p>Pilih kategori untuk membuka isinya.</p></div><div className="toolbar"><button type="button" className="secondary-btn" disabled={driveBusy} onClick={handleDriveTrigger}><HardDrive size={16}/> {driveBusy?'Menghubungkan...':driveStatus.needsReconnect?'Hubungkan Ulang Drive':driveStatus.connected?'Drive Terhubung':'Hubungkan Google Drive'}</button><button className="secondary-btn" onClick={()=>openModal('folder',{activeView:'vault',category:'all',currentFolder:null})}><FolderPlus size={17}/> Folder Baru</button></div></div>
- <div className={viewMode==='grid'?'category-grid':'category-list'}>{categories.filter(c=>c.id!=='all').map(c=><button className="category-card" key={c.id} onClick={()=>navigateApp({activeView:'vault',category:c.id,currentFolder:null})}><div className={`cat-icon cat-icon-3d ${c.color}`}><Vault3DIcon kind={c.id} size={74}/></div><h4>{c.name}</h4><p>{c.id==='photo'?'Simpan foto dan gambar Anda':c.id==='video'?'Koleksi video pribadi':c.id==='document'?'PDF, Word, dan dokumen lain':c.id==='identity'?'KTP, KK, ijazah, dan lainnya':c.id==='link'?'Situs favorit & referensi penting':'Simpan ide, draf, dan memo penting'}</p><div className="card-foot"><b>{counts[c.id]||0} <small>ITEM</small></b><span><ChevronRight/></span></div></button>)}</div>
- {visibleFolders.length>0&&<><div className="section-head file-head"><div><h3>Folder Saya</h3><p>{visibleFolders.length} folder</p></div></div><div className={viewMode==='grid'?'category-grid':'category-list'}>{visibleFolders.map(folder=><article className="category-card folder-category-card" key={folder.id}><button className="folder-category-open" style={{display:'flex',flexDirection:'column',alignItems:'flex-start',gap:0,background:'transparent',border:0,padding:0,width:'100%',textAlign:'left',flex:1,cursor:'pointer'}} onClick={()=>navigateApp({activeView:'vault',category:'all',currentFolder:folder.id})}><div className="cat-icon cat-icon-3d purple"><Vault3DIcon kind="folder" size={74}/></div><h4>{folder.name}</h4><p>Folder pribadi</p><div className="card-foot"><b><small>BUKA FOLDER</small></b><span><ChevronRight/></span></div></button><button className="folder-delete" onClick={()=>removeFolder(folder)} title="Hapus folder"><Trash2 size={15}/></button></article>)}</div></>}
+ <div className={viewMode==='grid'?'category-grid':'category-list'}>{categories.filter(c=>c.id!=='all').map(c=><button className="category-card" key={c.id} onClick={()=>navigateApp({activeView:'vault',category:c.id,currentFolder:null})}><div className={`cat-icon cat-icon-3d ${c.color}`}><Vault3DIcon kind={c.id} size={90}/></div><h4>{c.name}</h4><p>{c.id==='photo'?'Simpan foto dan gambar Anda':c.id==='video'?'Koleksi video pribadi':c.id==='document'?'PDF, Word, dan dokumen lain':c.id==='identity'?'KTP, KK, ijazah, dan lainnya':c.id==='link'?'Situs favorit & referensi penting':'Simpan ide, draf, dan memo penting'}</p><div className="card-foot"><b>{counts[c.id]||0} <small>ITEM</small></b><span><ChevronRight/></span></div></button>)}</div>
+ {visibleFolders.length>0&&<><div className="section-head file-head"><div><h3>Folder Saya</h3><p>{visibleFolders.length} folder</p></div></div><div className={viewMode==='grid'?'category-grid':'category-list'}>{visibleFolders.map(folder=><article className="category-card folder-category-card" key={folder.id}><button className="folder-category-open" onClick={()=>navigateApp({activeView:'vault',category:'all',currentFolder:folder.id})}><div className="cat-icon cat-icon-3d amber"><Vault3DIcon kind="folder" size={86}/></div><h4>{folder.name}</h4><p>Folder pribadi</p><div className="card-foot"><b><small>BUKA FOLDER</small></b><span><ChevronRight/></span></div></button><button className="folder-delete" onClick={()=>removeFolder(folder)} title="Hapus folder" aria-label={`Hapus folder ${folder.name}`}><Trash2 size={15}/></button></article>)}</div></>}
  </>:<>
  <div className="folder-breadcrumb category-breadcrumb"><button type="button" className="back-folder" onClick={goBackInApp}><ArrowLeft size={16}/> Kembali</button><span>{breadcrumbParts.join(' / ')}</span></div>
- <div className="explorer-toolbar"><div className="searchbar"><Search/><input value={search} onChange={e=>setSearch(e.target.value)} placeholder="Cari nama file atau folder..."/><kbd>⌕</kbd></div><div className="toolbar"><button className="secondary-btn" onClick={()=>openModal('folder')}><FolderPlus size={17}/> Folder Baru</button>{(category==='link'||category==='note')?<button className="upload-btn" onClick={()=>openModal(category)}><Plus size={18}/> Tambah</button>:uploadBusy?<button type="button" className="upload-btn" onClick={openUploadModal}><UploadCloud size={18}/> Progres Upload</button>:<>
- <label className="secondary-btn gallery-pick-btn" title="Pilih banyak foto & video dari galeri HP"><Image size={16}/> Galeri<input type="file" accept="image/*,video/*" multiple onChange={enqueueUploadFiles}/></label>
- <label className="upload-btn"><Plus size={18}/> Upload<input type="file" accept={category==='photo'?'image/*':category==='video'?'video/*':undefined} multiple onChange={enqueueUploadFiles}/></label>
- </>}<div className="view-toggle"><button className={viewMode==='grid'?'selected':''} onClick={()=>setViewMode('grid')} title="Tampilan ikon"><LayoutGrid/></button><button className={viewMode==='list'?'selected':''} onClick={()=>setViewMode('list')} title="Tampilan daftar"><List/></button></div></div></div>
- <div className="section-head file-head"><div><h3>{currentFolderName||categories.find(c=>c.id===category)?.name}</h3><p>{visibleFolders.length} folder · {visible.length} file{selectionMode?` · ${selectedItemIds.length} ditandai`:''}</p></div>{visible.length>0&&<button type="button" className={`secondary-btn select-mode-btn ${selectionMode?'is-active':''}`} onClick={()=>selectionMode?closeTopOverlay('select'):enterSelectionMode()}>{selectionMode?<><X size={15}/> Selesai</>:<><CheckSquare size={15}/> Pilih Banyak</>}</button>}</div>
- {visibleFolders.length===0&&visible.length===0?<div className="empty"><FolderLock size={38}/><b>Folder ini masih kosong</b><span>Buat folder baru atau upload file untuk memulai.</span></div>:<div className={viewMode==='grid'?'explorer-grid':'file-list explorer-list'}>{visibleFolders.map(folder=><article className="folder-tile" key={folder.id}><button className="folder-open" onClick={()=>navigateApp({activeView:'vault',category,currentFolder:folder.id})}><Vault3DIcon kind="folder" size={64}/><b>{folder.name}</b><small>Folder</small></button><button className="folder-delete" onClick={()=>removeFolder(folder)} title="Hapus folder"><Trash2 size={15}/></button></article>)}{visible.map(item=>{const isSelected=selectionMode&&selectedItemIds.includes(item.id);return <article className={`${viewMode==='grid'?'file-tile':'file-row'} file-entry ${selectionMode?'is-selecting':''} ${isSelected?'is-selected':''}`} key={item.id} onTouchStart={()=>startItemLongPress(item)} onTouchEnd={cancelItemLongPress} onTouchMove={cancelItemLongPress} onContextMenu={e=>{e.preventDefault();if(selectionMode){toggleSelectVaultItem(item.id)}else{openActionSheet(item)}}} onClick={()=>openItemFromCard(item)}>{selectionMode&&<span className={`select-badge ${isSelected?'is-checked':''}`} aria-hidden="true">{isSelected&&<Check size={14} strokeWidth={3}/>}</span>}<PrivateThumbnail item={item}/><div className="file-info"><b>{item.name}</b><small>{item.size?`${(item.size/1024/1024).toFixed(2)} MB`:item.url||'File'}</small><small className="longpress-hint">{selectionMode?'Ketuk untuk tandai/batal':'Tekan lama untuk tandai banyak'}</small></div>{!selectionMode&&<button type="button" className="item-more-btn" aria-label={`Menu ${item.name}`} onClick={e=>{e.stopPropagation();openActionSheet(item)}}><MoreVertical size={16}/></button>}</article>})}</div>}
+ <div className="explorer-toolbar"><div className="searchbar"><Search/><input value={search} onChange={e=>setSearch(e.target.value)} placeholder="Cari nama file atau folder..."/><kbd>⌕</kbd></div><div className="toolbar"><button className="secondary-btn" onClick={()=>openModal('folder')}><FolderPlus size={17}/> Folder Baru</button>{(category==='link'||category==='note')?<button className="upload-btn" onClick={()=>openModal(category)}><Plus size={18}/> Tambah</button>:uploadBusy?<button type="button" className="upload-btn" onClick={openUploadModal}><UploadCloud size={18}/> Progres Upload</button>:<><label className="secondary-btn gallery-pick-btn" title="Pilih banyak foto & video dari galeri"><Images size={16}/> Galeri<input type="file" accept="image/*,video/*" multiple onChange={enqueueUploadFiles}/></label><label className="upload-btn"><Plus size={18}/> Pilih Banyak File<input type="file" multiple onChange={enqueueUploadFiles}/></label></>}<div className="view-toggle"><button className={viewMode==='grid'?'selected':''} onClick={()=>setViewMode('grid')} title="Tampilan ikon"><LayoutGrid/></button><button className={viewMode==='list'?'selected':''} onClick={()=>setViewMode('list')} title="Tampilan daftar"><List/></button></div></div></div>
+ <div className="section-head file-head"><div><h3>{currentFolderName||categories.find(c=>c.id===category)?.name}</h3><p>{visibleFolders.length} folder · {visible.length} file</p></div>{visible.length>0&&<button type="button" className={`select-mode-btn ${selectionMode?'is-active':''}`} onClick={()=>selectionMode?exitSelectionMode():enterSelectionMode(null)}><CheckSquare size={15}/><span>{selectionMode?'Selesai Pilih':'Pilih Banyak'}</span></button>}</div>
+ {visibleFolders.length===0&&visible.length===0?<div className="empty"><FolderLock size={38}/><b>Folder ini masih kosong</b><span>Buat folder baru atau upload file untuk memulai.</span></div>:<div className={viewMode==='grid'?'explorer-grid':'file-list explorer-list'}>{visibleFolders.map(folder=><article className="folder-tile" key={folder.id}><button className="folder-open" onClick={()=>navigateApp({activeView:'vault',category,currentFolder:folder.id})}><Vault3DIcon kind="folder" size={64}/><b>{folder.name}</b><small>Folder</small></button><button className="folder-delete" onClick={()=>removeFolder(folder)} title="Hapus folder" aria-label={`Hapus folder ${folder.name}`}><Trash2 size={15}/></button></article>)}{visible.map(item=>{const isSelected=selectedItemIds.has(item.id);return <article className={`${viewMode==='grid'?'file-tile':'file-row'} file-entry${isSelected?' is-selected':''}${selectionMode?' is-selecting':''}`} key={item.id} onTouchStart={()=>startItemLongPress(item)} onTouchEnd={cancelItemLongPress} onTouchMove={cancelItemLongPress} onTouchCancel={cancelItemLongPress} onContextMenu={e=>{e.preventDefault();enterSelectionMode(item.id)}} onClick={()=>openItemFromCard(item)}>{selectionMode&&<span className={`select-badge ${isSelected?'is-checked':''}`} aria-hidden="true">{isSelected?<Check size={14}/>:null}</span>}<PrivateThumbnail item={item}/><div className="file-info"><b>{item.name}</b><small>{item.size?`${(item.size/1024/1024).toFixed(2)} MB`:item.url||'File'}</small><small className="longpress-hint">{selectionMode?'Ketuk untuk memilih':'Tekan lama untuk pilih banyak'}</small></div>{!selectionMode&&<button type="button" className="item-more-btn" onClick={e=>{e.stopPropagation();openActionSheet(item)}} title="Opsi file" aria-label={`Opsi untuk ${item.name}`}><MoreVertical size={16}/></button>}</article>})}</div>}
+ {selectionMode&&<div className="selection-bar" role="region" aria-label="Pilihan banyak file"><div className="selection-bar-info"><b>{selectedCount} dipilih</b><button type="button" className="selection-link-btn" onClick={toggleSelectAllVisible}>{allVisibleSelected?'Batal Semua':'Pilih Semua'}</button></div><div className="selection-bar-actions"><button type="button" className="queue-btn" onClick={exitSelectionMode} disabled={bulkDeleteBusy}>Batal</button><button type="button" className="queue-danger-btn" onClick={removeSelectedItems} disabled={bulkDeleteBusy||selectedCount===0}>{bulkDeleteBusy?<Loader2 size={15} className="spin"/>:<Trash2 size={15}/>}<span>Hapus ({selectedCount})</span></button></div></div>}
  </>}
  <footer>AMAN AJA <span>•</span> Ruang aman untuk hal-hal penting Anda</footer></section></main>
- {selectionMode&&!isDashboardView&&activeView==='vault'&&<div className="selection-bar" role="region" aria-label="Aksi file terpilih"><div className="selection-bar-info"><b>{selectedItemIds.length}</b><span>dipilih</span></div><button type="button" className="selection-bar-btn" onClick={toggleSelectAllVisible}>{visible.length>0&&visible.every(i=>selectedItemIds.includes(i.id))?'Batal Semua':'Pilih Semua'}</button>{selectedItemIds.length===1&&<button type="button" className="selection-bar-btn" onClick={()=>{const one=itemsRef.current.find(i=>i.id===selectedItemIds[0]);if(one)openActionSheet(one);}}><MoreVertical size={15}/> Aksi</button>}<button type="button" className="selection-bar-btn is-danger" disabled={selectedItemIds.length===0||bulkDeleteBusy} onClick={removeSelectedItems}>{bulkDeleteBusy?<Loader2 size={15} className="spin"/>:<Trash2 size={15}/>} Hapus ({selectedItemIds.length})</button><button type="button" className="selection-bar-close" disabled={bulkDeleteBusy} onClick={()=>closeTopOverlay('select')} aria-label="Tutup mode pilih"><X size={17}/></button></div>}
  {previewItem&&<div className="preview-backdrop" onClick={()=>closeTopOverlay('preview')}><section className="preview-shell" role="dialog" aria-modal="true" aria-label={previewItem.name||'Pratinjau file'} onClick={e=>e.stopPropagation()}><header className="preview-head"><button type="button" className="back-folder preview-back-btn" onClick={goBackInApp}><ArrowLeft size={16}/> Kembali</button><div className="preview-title-group"><b title={previewItem.name}>{previewItem.name}</b><small>{previewItem.size?`${(previewItem.size/1024/1024).toFixed(2)} MB`:previewKind==='note'?'Catatan pribadi':previewKind==='link'?'Tautan tersimpan':'Pratinjau file'}</small></div><div className="preview-head-actions">{(previewItem.publicId||previewItem.driveFileId)&&<button type="button" className="queue-btn" onClick={()=>openPrivateItem(previewItem,true)} title="Unduh"><Download size={15}/><span>Unduh</span></button>}{(previewItem.publicId||previewItem.driveFileId||previewItem.url)&&<button type="button" className="queue-btn" onClick={()=>shareItem(previewItem)} title="Bagikan"><Share2 size={15}/></button>}<button type="button" className="modal-x preview-close-x" onClick={()=>closeTopOverlay('preview')} aria-label="Tutup pratinjau"><X size={18}/></button></div></header><div className="preview-stage">{previewMeta.loading?<div className="preview-state"><Loader2 size={30} className="spin"/><span>Memuat pratinjau...</span></div>:previewMeta.error?<div className="preview-state is-error"><AlertCircle size={30}/><b>Pratinjau tidak dapat dimuat</b><small>{previewMeta.error}</small>{(previewItem.publicId||previewItem.driveFileId)&&<button type="button" className="upload-btn" onClick={()=>openPrivateItem(previewItem,true)}><Download size={16}/> Unduh File</button>}</div>:previewKind==='photo'?<img className="preview-media" src={previewMeta.url} alt={previewItem.name}/>:previewKind==='video'?<video className="preview-media" src={previewMeta.url} controls autoPlay playsInline/>:previewKind==='pdf'||previewKind==='text'?<div className="preview-doc"><iframe title={previewItem.name} src={previewMeta.url}/><div className="preview-doc-bar"><a className="secondary-btn" href={previewMeta.url} target="_blank" rel="noreferrer"><ExternalLink size={15}/> Buka Tab Baru</a><button type="button" className="upload-btn" onClick={()=>openPrivateItem(previewItem,true)}><Download size={15}/> Unduh</button></div></div>:previewKind==='note'?<article className="preview-note"><h4>{previewItem.name}</h4><pre>{previewItem.description||'(Catatan kosong)'}</pre><div className="preview-doc-bar"><button type="button" className="secondary-btn" onClick={()=>copyItem(previewItem)}><FileText size={15}/> Salin Catatan</button></div></article>:previewKind==='link'?<div className="preview-doc-card"><Vault3DIcon kind="link" size={64}/><h4>{previewItem.name}</h4><p>{previewItem.url}</p><div className="preview-doc-bar"><a className="upload-btn" href={previewItem.url} target="_blank" rel="noreferrer"><ExternalLink size={15}/> Buka Tautan</a><button type="button" className="secondary-btn" onClick={()=>copyItem(previewItem)}><FileText size={15}/> Salin URL</button></div></div>:<div className="preview-doc-card"><Vault3DIcon kind={resolveIconKind(previewItem)} size={64}/><h4>{previewItem.name}</h4><p>Pratinjau langsung belum tersedia untuk tipe file ini. Anda dapat mengunduh atau membukanya di tab baru.</p><div className="preview-doc-bar"><button type="button" className="upload-btn" onClick={()=>openPrivateItem(previewItem,true)}><Download size={15}/> Unduh File</button>{previewMeta.url&&<a className="secondary-btn" href={previewMeta.url} target="_blank" rel="noreferrer"><ExternalLink size={15}/> Buka Tab Baru</a>}</div></div>}</div></section></div>}
- {actionItem&&<div className="action-backdrop" onClick={()=>closeTopOverlay('action')}><section className="action-sheet" onClick={e=>e.stopPropagation()}><div className="action-sheet-grip"/><b className="action-sheet-title">{actionItem.name}</b><button onClick={()=>openInAppPreview(actionItem)}><Eye/> Lihat</button><button onClick={()=>enterSelectionMode(actionItem)}><CheckSquare/> Tandai banyak</button><button onClick={()=>{closeTopOverlay('action');copyItem(actionItem)}}><FileText/> Salin</button>{(actionItem.publicId||actionItem.driveFileId)&&<button onClick={()=>{closeTopOverlay('action');openPrivateItem(actionItem,true)}}><Download/> Download</button>}<button onClick={()=>{closeTopOverlay('action');renameItem(actionItem)}}><FileText/> Edit nama</button>{(actionItem.publicId||actionItem.driveFileId||actionItem.url)&&<button onClick={()=>{closeTopOverlay('action');shareItem(actionItem)}}><Share2/> Bagikan</button>}<button className="danger-action" onClick={()=>{closeTopOverlay('action');removeItem(actionItem)}}><Trash2/> Hapus</button><button className="cancel-action" onClick={()=>closeTopOverlay('action')}>Batal</button></section></div>}
+ {actionItem&&<div className="action-backdrop" onClick={()=>closeTopOverlay('action')}><section className="action-sheet" onClick={e=>e.stopPropagation()}><div className="action-sheet-grip"/><b className="action-sheet-title">{actionItem.name}</b><button onClick={()=>openInAppPreview(actionItem)}><Eye/> Lihat</button><button onClick={()=>enterSelectionMode(actionItem.id)}><CheckSquare/> Tandai banyak</button><button onClick={()=>{closeTopOverlay('action');copyItem(actionItem)}}><FileText/> Salin</button>{(actionItem.publicId||actionItem.driveFileId)&&<button onClick={()=>{closeTopOverlay('action');openPrivateItem(actionItem,true)}}><Download/> Download</button>}<button onClick={()=>{closeTopOverlay('action');renameItem(actionItem)}}><FileText/> Edit nama</button>{(actionItem.publicId||actionItem.driveFileId||actionItem.url)&&<button onClick={()=>{closeTopOverlay('action');shareItem(actionItem)}}><Share2/> Bagikan</button>}<button className="danger-action" onClick={()=>{closeTopOverlay('action');removeItem(actionItem)}}><Trash2/> Hapus</button><button className="cancel-action" onClick={()=>closeTopOverlay('action')}>Batal</button></section></div>}
  {mobileMenu&&<div className="scrim" onClick={()=>closeTopOverlay('menu')}/>} {modal&&<div className="modal-backdrop" onClick={()=>closeTopOverlay('modal')}><form className="modal" onSubmit={modal==='folder'?createFolder:addTextItem} onClick={e=>e.stopPropagation()}><button type="button" className="modal-x" onClick={()=>closeTopOverlay('modal')}><X/></button><h3>{modal==='folder'?'Buat folder baru':modal==='link'?'Tambah tautan':'Tambah catatan'}</h3>{modal==='folder'?<><label>NAMA FOLDER</label><input value={folderName} onChange={e=>setFolderName(e.target.value)} required placeholder="Contoh: Foto Keluarga" autoFocus/></>:<><label>JUDUL</label><input value={modal==='link'?linkTitle:noteTitle} onChange={e=>modal==='link'?setLinkTitle(e.target.value):setNoteTitle(e.target.value)} required placeholder="Masukkan judul"/>{modal==='link'?<><label>URL TAUTAN</label><input type="url" value={linkUrl} onChange={e=>setLinkUrl(e.target.value)} required placeholder="https://contoh.com"/></>:<><label>ISI CATATAN</label><textarea value={noteBody} onChange={e=>setNoteBody(e.target.value)} rows="5" placeholder="Tulis catatan pribadi..."/></>}</>}<button className="primary full">{modal==='folder'?'Buat Folder':'Simpan'}</button></form></div>}
  <MultiUploadModal open={uploadModalOpen} queue={uploadQueue} isUploading={uploadBusy} driveConnected={Boolean(driveStatus?.connected&&!driveStatus?.needsReconnect)} targetFolderName={currentFolderName||''} categoryNames={categoryNames} onAddFiles={enqueueUploadFiles} onDropFiles={enqueueFileList} onToggleSelectItem={toggleUploadSelectItem} onToggleSelectAll={toggleUploadSelectAll} onStartUpload={()=>processUploadQueue()} onCancelItem={cancelQueuedItem} onCancelAll={cancelAllUploads} onRetryItem={retryQueuedItem} onRetryAllFailed={retryAllFailed} onClearFinished={clearFinishedUploads} onClose={()=>closeTopOverlay('upload')}/>
  <DriveIntegrationModal open={driveModalOpen} driveStatus={driveStatus} driveBusy={driveBusy} migrationData={migrationData} migrationState={migrationState} onClose={()=>closeTopOverlay('drive')} onConnectDrive={connectGoogleDrive} onDisconnectDrive={disconnectGoogleDrive} onRefreshMigration={refreshMigrationList} onTestOneMigration={handleTestOneMigration} onStartOrResumeMigration={handleStartOrResumeMigration} onPauseMigration={handlePauseMigration} onRetryFailedMigration={handleRetryFailedMigration} onMigrateSingleItem={handleMigrateSingleItem}/></div>

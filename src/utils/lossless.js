@@ -1,97 +1,57 @@
-function bufferToHex(arrayBuffer) {
-  return Array.from(new Uint8Array(arrayBuffer))
+const MAX_BROWSER_COMPRESS_BYTES = 20 * 1024 * 1024;
+
+function toHex(buffer) {
+  return Array.from(new Uint8Array(buffer))
     .map((b) => b.toString(16).padStart(2, '0'))
     .join('');
 }
 
-export async function sha256HexFromBuffer(arrayBuffer) {
-  if (typeof crypto === 'undefined' || !crypto.subtle) return '';
-  const digest = await crypto.subtle.digest('SHA-256', arrayBuffer);
-  return bufferToHex(digest);
+export async function sha256Browser(blob) {
+  if (!blob || typeof globalThis.crypto?.subtle?.digest !== 'function') {
+    return null;
+  }
+  const buf = await blob.arrayBuffer();
+  const digest = await globalThis.crypto.subtle.digest('SHA-256', buf);
+  return toHex(digest);
 }
 
-async function streamToUint8Array(readableStream) {
-  const reader = readableStream.getReader();
-  const chunks = [];
-  let total = 0;
-  while (true) {
-    const { done, value } = await reader.read();
-    if (done) break;
-    chunks.push(value);
-    total += value.byteLength;
-  }
-  const out = new Uint8Array(total);
-  let offset = 0;
-  for (const chunk of chunks) {
-    out.set(chunk, offset);
-    offset += chunk.byteLength;
-  }
-  return out;
+export async function verifyBlobSha256(blob, expectedSha256) {
+  if (!expectedSha256) return true;
+  const actual = await sha256Browser(blob);
+  if (!actual) return true;
+  return actual.toLowerCase() === String(expectedSha256).toLowerCase();
 }
 
-export async function prepareLosslessUpload(file) {
-  const originalSize = file.size;
-  if (originalSize > 30 * 1024 * 1024 || typeof crypto === 'undefined' || !crypto.subtle) {
-    return {
-      uploadBlob: file,
-      compression: 'none',
-      originalSize,
-      storedSize: originalSize,
-      originalSha256: '',
-      storedSha256: '',
-    };
-  }
-
-  const originalBuffer = await file.arrayBuffer();
-  const originalSha256 = await sha256HexFromBuffer(originalBuffer);
-
+export async function tryLosslessCompressBrowser(file) {
+  const originalSha256 = await sha256Browser(file);
   if (
-    originalSize >= 1024 &&
-    typeof CompressionStream !== 'undefined' &&
-    typeof DecompressionStream !== 'undefined'
+    !file ||
+    typeof CompressionStream === 'undefined' ||
+    Number(file.size || 0) <= 0 ||
+    Number(file.size || 0) > MAX_BROWSER_COMPRESS_BYTES
   ) {
-    try {
-      const compressedStream = new Blob([originalBuffer])
-        .stream()
-        .pipeThrough(new CompressionStream('gzip'));
-      const compressedBytes = await streamToUint8Array(compressedStream);
+    return { payload: file, compression: 'none', sha256: originalSha256 };
+  }
 
-      if (
-        compressedBytes.byteLength <= originalSize * 0.95 &&
-        originalSize - compressedBytes.byteLength >= 512
-      ) {
-        const restoredStream = new Blob([compressedBytes])
-          .stream()
-          .pipeThrough(new DecompressionStream('gzip'));
-        const restoredBytes = await streamToUint8Array(restoredStream);
-        const restoredSha256 = await sha256HexFromBuffer(restoredBytes.buffer);
+  try {
+    const stream = file.stream().pipeThrough(new CompressionStream('gzip'));
+    const compressedBlob = await new Response(stream).blob();
 
-        if (
-          restoredBytes.byteLength === originalSize &&
-          restoredSha256 === originalSha256
-        ) {
-          const storedSha256 = await sha256HexFromBuffer(compressedBytes.buffer);
-          return {
-            uploadBlob: new Blob([compressedBytes], { type: 'application/gzip' }),
-            compression: 'gzip',
-            originalSize,
-            storedSize: compressedBytes.byteLength,
-            originalSha256,
-            storedSha256,
-          };
+    if (compressedBlob.size > 0 && compressedBlob.size < file.size) {
+      if (typeof DecompressionStream !== 'undefined' && originalSha256) {
+        const checkBlob = await new Response(
+          compressedBlob.stream().pipeThrough(new DecompressionStream('gzip'))
+        ).blob();
+        const checkSha = await sha256Browser(checkBlob);
+        if (checkSha !== originalSha256) {
+          return { payload: file, compression: 'none', sha256: originalSha256 };
         }
       }
-    } catch {
-      // Fallback safely to original file untouched
+      return { payload: compressedBlob, compression: 'gzip', sha256: originalSha256 };
     }
+  } catch {
+    // Fallback cleanly to uncompressed file
   }
 
-  return {
-    uploadBlob: file,
-    compression: 'none',
-    originalSize,
-    storedSize: originalSize,
-    originalSha256,
-    storedSha256: originalSha256,
-  };
+  return { payload: file, compression: 'none', sha256: originalSha256 };
 }

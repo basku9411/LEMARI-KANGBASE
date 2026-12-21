@@ -1,5 +1,17 @@
 import React, { useMemo } from 'react';
-import { CheckCircle2, AlertCircle, RotateCcw, X, UploadCloud, Plus, Ban, Loader2, Image as ImageIcon, Check } from 'lucide-react';
+import {
+  CheckCircle2,
+  AlertCircle,
+  RotateCcw,
+  X,
+  UploadCloud,
+  Plus,
+  Ban,
+  Loader2,
+  Images,
+  CheckSquare,
+  Square,
+} from 'lucide-react';
 import { Vault3DIcon, resolveIconKind } from './VaultIcons3D';
 
 function formatBytes(bytes) {
@@ -29,7 +41,7 @@ export function MultiUploadModal({
 }) {
   const stats = useMemo(() => {
     let queued = 0;
-    let queuedSelected = 0;
+    let selectedQueued = 0;
     let uploading = 0;
     let success = 0;
     let error = 0;
@@ -44,7 +56,7 @@ export function MultiUploadModal({
       }
       if (item.status === 'queued') {
         queued++;
-        if (isSelected) queuedSelected++;
+        if (isSelected) selectedQueued++;
       } else if (item.status === 'uploading' || item.status === 'saving') {
         uploading++;
         loadedBytes += size * Math.min(1, Math.max(0, Number(item.progress || 0) / 100));
@@ -58,14 +70,24 @@ export function MultiUploadModal({
       }
     }
     const overallPct = totalBytes > 0 ? Math.min(100, Math.round((loadedBytes / totalBytes) * 100)) : 0;
-    return { total: queue.length, queued, queuedSelected, uploading, success, error, cancelled, overallPct };
+    const allQueuedSelected = queued > 0 && selectedQueued === queued;
+    return {
+      total: queue.length,
+      queued,
+      selectedQueued,
+      allQueuedSelected,
+      uploading,
+      success,
+      error,
+      cancelled,
+      overallPct,
+    };
   }, [queue]);
 
   if (!open) return null;
 
   const canClose = !isUploading;
   const hasRetryable = stats.error > 0 || stats.cancelled > 0;
-  const allQueuedSelected = stats.queued > 0 && stats.queuedSelected === stats.queued;
 
   function handleDrop(e) {
     e.preventDefault();
@@ -95,8 +117,8 @@ export function MultiUploadModal({
             <h3>Unggah File ke {driveConnected ? 'Google Drive Pribadi' : 'Brankas'}</h3>
             <p className="upload-queue-sub">
               {stats.total === 0
-                ? 'Tandai banyak foto/video dari galeri HP atau pilih dokumen sekaligus.'
-                : `${stats.total} file dipilih · ${stats.success} berhasil · ${stats.error} gagal`}
+                ? 'Pilih banyak file dari galeri HP maupun penyimpanan (foto, video, PDF, dokumen, ZIP).'
+                : `${stats.total} file di antrean · ${stats.selectedQueued} ditandai · ${stats.success} berhasil · ${stats.error} gagal`}
               {targetFolderName ? ` · Folder: ${targetFolderName}` : ''}
               {driveConnected && ' · Kompresi lossless & SHA-256'}
             </p>
@@ -115,21 +137,19 @@ export function MultiUploadModal({
 
         <div className="upload-summary-pills">
           <span className="summary-chip is-total">Total: {stats.total}</span>
-          {stats.queued > 0 && (
-            <span className="summary-chip is-queued">
-              Ditandai: {stats.queuedSelected}/{stats.queued}
-            </span>
-          )}
+          {stats.queued > 0 && <span className="summary-chip is-queued">Siap: {stats.selectedQueued}/{stats.queued}</span>}
           <span className="summary-chip is-success">Berhasil: {stats.success}</span>
           <span className="summary-chip is-error">Gagal: {stats.error}</span>
           {stats.cancelled > 0 && <span className="summary-chip is-cancelled">Dibatalkan: {stats.cancelled}</span>}
-          {stats.queued > 1 && !isUploading && onToggleSelectAll && (
+          {stats.queued > 0 && !isUploading && onToggleSelectAll && (
             <button
               type="button"
               className="summary-toggle-all"
-              onClick={() => onToggleSelectAll(!allQueuedSelected)}
+              onClick={onToggleSelectAll}
+              title={stats.allQueuedSelected ? 'Hapus semua tanda centang' : 'Tandai semua file siap unggah'}
             >
-              {allQueuedSelected ? 'Hapus Tanda' : 'Tandai Semua'}
+              {stats.allQueuedSelected ? <CheckSquare size={14} /> : <Square size={14} />}
+              <span>{stats.allQueuedSelected ? 'Hapus Tanda' : 'Tandai Semua'}</span>
             </button>
           )}
         </div>
@@ -150,15 +170,15 @@ export function MultiUploadModal({
           {queue.length === 0 ? (
             <div className="upload-dropzone-group">
               <label className="upload-dropzone upload-dropzone-gallery">
-                <ImageIcon size={34} />
+                <Images size={32} />
                 <b>Pilih Banyak dari Galeri HP</b>
-                <span>Tandai banyak foto &amp; video sekaligus dari galeri Anda</span>
+                <span>Tandai beberapa foto &amp; video sekaligus dari galeri</span>
                 <input type="file" accept="image/*,video/*" multiple onChange={onAddFiles} />
               </label>
               <label className="upload-dropzone">
-                <UploadCloud size={30} />
-                <b>Pilih Banyak File / Dokumen</b>
-                <span>PDF, Word, ZIP, gambar, video, dan lainnya (maks. 100 MB per file)</span>
+                <UploadCloud size={32} />
+                <b>Pilih Banyak File Lain</b>
+                <span>PDF, dokumen, ZIP, dan file lainnya (maks. 100 MB per file)</span>
                 <input type="file" multiple onChange={onAddFiles} />
               </label>
             </div>
@@ -171,22 +191,21 @@ export function MultiUploadModal({
               });
               const catLabel = categoryNames[item.category] || item.category;
               const isSelected = item.selected !== false;
-              const canToggle = item.status === 'queued' && !isUploading && Boolean(onToggleSelectItem);
+              const isUnchecked = item.status === 'queued' && !isSelected;
               return (
                 <article
                   key={item.id}
-                  className={`upload-queue-row is-${item.status} ${item.status === 'queued' && !isSelected ? 'is-unchecked' : ''}`}
+                  className={`upload-queue-row is-${item.status}${isUnchecked ? ' is-unchecked' : ''}`}
                 >
-                  {item.status === 'queued' && onToggleSelectItem && (
+                  {item.status === 'queued' && !isUploading && onToggleSelectItem && (
                     <button
                       type="button"
                       className={`upload-check-btn ${isSelected ? 'is-checked' : ''}`}
-                      disabled={!canToggle}
                       onClick={() => onToggleSelectItem(item.id)}
                       aria-label={isSelected ? `Batal tandai ${item.name}` : `Tandai ${item.name}`}
-                      aria-pressed={isSelected}
+                      title={isSelected ? 'Jangan unggah file ini dulu' : 'Sertakan file ini saat unggah'}
                     >
-                      {isSelected && <Check size={13} strokeWidth={3} />}
+                      {isSelected ? <CheckSquare size={18} /> : <Square size={18} />}
                     </button>
                   )}
 
@@ -215,7 +234,7 @@ export function MultiUploadModal({
 
                     {item.status === 'queued' && (
                       <span className="upload-status-text is-queued">
-                        {isSelected ? 'Ditandai · Siap diunggah' : 'Tidak ditandai (dilewati)'}
+                        {isSelected ? 'Siap diunggah' : 'Tidak ditandai (dilewati sementara)'}
                       </span>
                     )}
                     {item.status === 'success' && (
@@ -279,13 +298,13 @@ export function MultiUploadModal({
         </div>
 
         <div className="upload-queue-footer">
-          <div className="upload-add-group">
+          <div className="upload-picker-pair">
             <label className={`secondary-btn upload-add-more ${isUploading ? 'is-busy' : ''}`}>
-              <ImageIcon size={15} /> Galeri
+              <Images size={16} /> Galeri
               <input type="file" accept="image/*,video/*" multiple disabled={isUploading} onChange={onAddFiles} />
             </label>
             <label className={`secondary-btn upload-add-more ${isUploading ? 'is-busy' : ''}`}>
-              <Plus size={15} /> File Lain
+              <Plus size={16} /> Pilih Banyak File
               <input type="file" multiple disabled={isUploading} onChange={onAddFiles} />
             </label>
           </div>
@@ -311,10 +330,10 @@ export function MultiUploadModal({
                   <button
                     type="button"
                     className="upload-btn"
-                    disabled={stats.queuedSelected === 0}
                     onClick={onStartUpload}
+                    disabled={stats.selectedQueued === 0}
                   >
-                    <UploadCloud size={16} /> Unggah ({stats.queuedSelected} File)
+                    <UploadCloud size={16} /> Unggah ({stats.selectedQueued} File)
                   </button>
                 ) : (
                   <button type="button" className="upload-btn" onClick={onClose}>
